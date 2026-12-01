@@ -303,6 +303,10 @@ public final class ChatProxy {
             return
         }
         let base = target.string
+        guard let endpoint = URL(string: base + "/chat/completions") else {
+            _ = await emit(["error": "That base URL cannot be used. Check it under Notes → Models and API keys."])
+            return
+        }
         var key = req.key
         if key.isEmpty && target == env.openAITarget {
             key = env["OPENAI_API_KEY"]  // the .env key only ever goes to its own base URL
@@ -315,7 +319,7 @@ public final class ChatProxy {
         var bytes: URLSession.AsyncBytes
         var http: HTTPURLResponse
         while true {
-            var r = URLRequest(url: URL(string: base + "/chat/completions")!)
+            var r = URLRequest(url: endpoint)
             r.httpMethod = "POST"
             r.httpBody = try JSONSerialization.data(withJSONObject: payload)
             r.setValue("application/json", forHTTPHeaderField: "Content-Type")

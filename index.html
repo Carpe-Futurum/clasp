@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self' http://localhost:11434 http://127.0.0.1:11434; img-src 'self' data:; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-N73FA9pX1LLZqIRMWpTi6rPubRTDqv6ykWUER3G+jok='; style-src 'unsafe-inline'; connect-src 'self' http://localhost:11434 http://127.0.0.1:11434; img-src 'self' data:; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <title>Clasp</title>
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%235b3a63'/%3E%3Cpath d='M18 26.5v4l1.6-1.3 1.6 1.3v-4z' fill='%23e0a43c'/%3E%3Crect x='7' y='4.5' width='16' height='22' rx='2.2' fill='%23fbf6ee'/%3E%3Cpath d='M10.5 4.5v22' stroke='%23d8c7dc' stroke-width='1.6'/%3E%3Crect x='13' y='8.5' width='7' height='3' rx='1' fill='%23e6d7e8'/%3E%3Crect x='18.5' y='14' width='8.5' height='5' rx='2.5' fill='%23e6d7e8'/%3E%3Ccircle cx='24.4' cy='16.5' r='1.2' fill='%235b3a63'/%3E%3C/svg%3E">
@@ -57,6 +57,7 @@
   .msg.assistant pre code { background: none; padding: 0; }
   .msg.assistant h1, .msg.assistant h2, .msg.assistant h3, .msg.assistant h4 { margin: 12px 0 6px; font-size: 15px; }
   .msg.assistant a { color: var(--link); }
+  .link-host { color: var(--text-dim); font-size: 0.85em; }
   .msg .who { font-size: 11px; color: var(--text-faint); margin-bottom: 4px; }
   .msg.error { color: var(--error); font-size: 14px; }
   .streaming-cursor::after { content: '▊'; animation: blink 0.8s infinite; color: var(--text-faint); }
@@ -949,7 +950,7 @@ function renderTree() {
     return `<details${openY ? ' open' : ''}><summary>${y.year}</summary>` + y.months.map(m => {
       const openM = openY && (selAt ? selAt.toLocaleDateString('en-GB', { month: 'long' }) === m.month : m.month === first.m);
       return `<details${openM ? ' open' : ''}><summary>${escapeHtml(m.month)} <span style="color:var(--text-faint)">${m.items.length}</span></summary>` +
-        m.items.map(e => `<button class="leaf${e.id === viewing ? ' on' : ''}" data-entry="${e.id}" title="${escapeHtml(fmtDate(e.at))}"><b>${escapeHtml(new Date(e.at).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric' }))}</b>${escapeHtml(e.text.slice(0, 80))}</button>`).join('') +
+        m.items.map(e => `<button class="leaf${e.id === viewing ? ' on' : ''}" data-entry="${escapeHtml(String(e.id))}" title="${escapeHtml(fmtDate(e.at))}"><b>${escapeHtml(new Date(e.at).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric' }))}</b>${escapeHtml(e.text.slice(0, 80))}</button>`).join('') +
         '</details>';
     }).join('') + '</details>';
   }).join('');
@@ -1569,7 +1570,7 @@ function renderDrawer() {
         : `<div class="hint" style="margin:0 0 10px">${open ? 'Bring into this session gives Clasp the whole transcript of that session, word for word, for the rest of this session.' : 'Start a session to bring a past one back into the conversation, word for word.'}</div>`}
       ${[...done.map(s => ({ s, at: s.started })), ...entries().map(e => ({ e, at: e.at }))].sort((a, b) => b.at.localeCompare(a.at)).map(({ s, e }) => e
         ? `<div class="sess"><div class="meta">Journal entry <span>· ${escapeHtml(fmtDate(e.at))} · ${words(e.text)} words</span><button data-talk="${e.id}">Talk about this</button></div>
-        <textarea rows="5" data-entry="${e.id}">${escapeHtml(e.text)}</textarea><div class="hint">You can edit it here. Empty it to delete the entry.</div></div>`
+        <textarea rows="5" data-entry="${escapeHtml(String(e.id))}">${escapeHtml(e.text)}</textarea><div class="hint">You can edit it here. Empty it to delete the entry.</div></div>`
         : `<div class="sess"><div class="meta">Session ${s.n} <span>· ${escapeHtml(fmtDate(s.started))} · ${s.messages.length} messages</span>${open ? `<button data-recall="${s.n}">${recallLabel(open, s.n)}</button>` : ''}</div>
         <textarea rows="6" data-n="${s.n}">${escapeHtml(s.note || '')}</textarea>
         ${s.prep ? `<details><summary>Clasp's preparation</summary><div class="tx">${escapeHtml(s.prep)}</div></details>` : ''}
@@ -1701,7 +1702,14 @@ function inlineMd(s) {
   s = s.replace(/`([^`]+)`/g, (_, c) => { codes.push(c); return '\x00' + (codes.length - 1) + '\x00'; });
   s = s.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
   s = s.replace(/(^|[^*\w])\*([^*\n]+)\*/g, '$1<em>$2</em>');
-  s = s.replace(/\[([^\]]+)\]\((https?:[^)\s]+)\)/g, '<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>');
+  // A link written by the model says where it goes: the full address on hover, and the site after
+  // the text when the text does not already name it.
+  s = s.replace(/\[([^\]]+)\]\((https?:[^)\s]+)\)/g, (_, text, url) => {
+    let host = '';
+    try { host = new URL(url.replace(/&amp;/g, '&')).host; } catch { return text; }
+    const shown = text.toLowerCase().includes(host.replace(/^www\./, '').toLowerCase()) ? '' : ` <span class="link-host">(${escapeHtml(host)})</span>`;
+    return `<a href="${url}" title="${url}" target="_blank" rel="noopener noreferrer">${text}</a>${shown}`;
+  });
   return s.replace(/\x00(\d+)\x00/g, (_, i) => `<code>${codes[i]}</code>`);
 }
 function formatMarkdown(text) {
