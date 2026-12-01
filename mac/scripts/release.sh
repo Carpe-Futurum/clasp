@@ -1,6 +1,7 @@
 #!/bin/bash
-# Builds a downloadable Clasp: Developer ID signed, notarized, stapled, in a DMG in ./dist.
-# Usage: scripts/release.sh [--skip-notarize] [--universal]
+# Builds a downloadable Clasp: universal (Apple silicon and Intel), Developer ID signed, notarized,
+# stapled, in a DMG in ./dist.
+# Usage: scripts/release.sh [--skip-notarize]
 #
 # Notarization credentials, one of:
 #   NOTARY_PROFILE=<name>   a profile saved with `xcrun notarytool store-credentials <name>`
@@ -9,11 +10,10 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-SKIP=0 BUILD_ARGS=()
+SKIP=0
 for a in "$@"; do
   case "$a" in
     --skip-notarize) SKIP=1 ;;
-    --universal) BUILD_ARGS+=(--universal) ;;
     *) echo "unknown option $a" >&2; exit 1 ;;
   esac
 done
@@ -27,7 +27,7 @@ APP=dist/Clasp.app
 DMG="dist/Clasp-$VERSION.dmg"
 
 rm -rf dist
-scripts/build-app.sh --out dist ${BUILD_ARGS[@]+"${BUILD_ARGS[@]}"}
+scripts/build-app.sh --out dist --universal
 codesign --verify --strict --verbose=2 "$APP"
 
 make_dmg() {

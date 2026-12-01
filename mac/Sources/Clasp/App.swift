@@ -69,23 +69,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
 
     func applicationShouldTerminateAfterLastWindowClosed(_ app: NSApplication) -> Bool { true }
 
-    private var readyToQuit = false
-
-    /// Waits (a few seconds at most) for saves still in flight, so the last message reaches the vault.
-    /// The first request is cancelled and repeated once the page is done: waiting inside
-    /// .terminateLater would block the run loop that the page's answer needs.
+    /// Lets a vault write that is already under way finish (a few seconds at most), so the last
+    /// message reaches the disk. Never cancels: a cancelled quit would also stop a log out or restart.
     func applicationShouldTerminate(_ app: NSApplication) -> NSApplication.TerminateReply {
-        if readyToQuit || web == nil { return .terminateNow }
-        Task { @MainActor in
-            for _ in 0..<25 {
-                let pending = (try? await web.evaluateJavaScript("typeof pendingSaves === 'number' ? pendingSaves : 0")) as? Int ?? 0
-                if pending == 0 { break }
-                try? await Task.sleep(nanoseconds: 200_000_000)
-            }
-            readyToQuit = true
-            app.terminate(nil)
+        guard let handler, handler.writesInFlight > 0 else { return .terminateNow }
+        var replied = false
+        let reply: @MainActor () -> Void = {
+            guard !replied else { return }
+            replied = true
+            app.reply(toApplicationShouldTerminate: true)
         }
-        return .terminateCancel
+        handler.whenWritesDone(reply)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 5) { reply() }
+        return .terminateLater
     }
 
     // MARK: Navigation: the page stays at clasp://app/; links open in the default browser.

@@ -7,14 +7,21 @@ import WebKit
 /// web version's access token, Host and Origin checks have nothing left to guard.
 @MainActor
 final class SchemeHandler: NSObject, WKURLSchemeHandler {
-    static let scheme = "clasp"
-    static let home = URL(string: "clasp://app/")!
+    nonisolated static let scheme = "clasp"
+    nonisolated static let home = URL(string: "clasp://app/")!
 
     let data: DataDir
     let vault: VaultStore
     let speech: Speech
     let ollama = Streamer(timeout: 900)  // a large model can take minutes to load
     private var live: [ObjectIdentifier: Task<Void, Never>] = [:]
+    /// Vault writes under way, so quitting can wait for them.
+    private(set) var writesInFlight = 0
+    private var writesDone: [() -> Void] = []
+
+    func whenWritesDone(_ f: @escaping () -> Void) {
+        if writesInFlight == 0 { f() } else { writesDone.append(f) }
+    }
 
     init(data: DataDir, speech: Speech) {
         self.data = data
@@ -102,6 +109,11 @@ final class SchemeHandler: NSObject, WKURLSchemeHandler {
             }
         case ("PUT", "/vault"):
             guard let body = req.httpBody, !body.isEmpty, body.count <= VaultStore.maxBytes else { return r.send(413) }
+            writesInFlight += 1
+            defer {
+                writesInFlight -= 1
+                if writesInFlight == 0 { writesDone.forEach { $0() }; writesDone = [] }
+            }
             do {
                 let tag = try await vault.write(body, ifMatch: req.value(forHTTPHeaderField: "If-Match") ?? "",
                                                 rekey: req.value(forHTTPHeaderField: "X-Couch-Rekey") == "1")
