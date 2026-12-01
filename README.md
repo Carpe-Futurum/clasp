@@ -66,12 +66,27 @@ flowchart LR
 
 ### What protects you
 
-- **Encryption.** The vault on disk is useless without your password. This also covers the API keys stored in it.
+- **Encryption.** The vault on disk is useless without your password. This also covers the API keys stored in it. See [How the vault is encrypted, and why](#how-the-vault-is-encrypted-and-why).
 - **Local only.** `server.py` listens on `127.0.0.1` and keeps no access log.
 - **Access token.** Everything except the page itself needs a token that the server generates on first start and stores beside the vault with owner-only permissions. It reaches your browser once, through the link the server prints, and stays in that browser. Other programs and other user accounts on the machine cannot read or overwrite the vault through the server without it.
 - **Browser attacks.** The server checks the `Host` header (which blocks DNS rebinding) and requires a same-origin `Origin` plus custom headers, which other websites cannot send. The page's Content Security Policy allows connections only to itself and to local Ollama.
 - **No silent overwrites.** Every save names the version it replaces. If you have Clasp open in two tabs, the second one to save is refused and told to reload, instead of overwriting the first.
 - **Key hygiene.** A fallback key in `.env` is only ever sent to its own base URL. Plain `http://` is accepted only for this computer and the local network. Redirects from a provider are not followed. A base URL may not contain credentials, `?` or `#`, and may not point to a link-local address such as a cloud metadata service.
+
+### How the vault is encrypted, and why
+
+Everything Clasp keeps (sessions, journal, case file, notes, API keys, the search index) is one JSON document, encrypted as a whole on every save before it leaves the page.
+
+| | What | Why |
+|---|---|---|
+| Cipher | AES-256-GCM | The standard authenticated cipher, built into WebCrypto in every browser and into WebKit in the Mac app. GCM also authenticates: a changed or damaged byte makes decryption fail instead of yielding altered text. |
+| Key | PBKDF2-SHA256, 600,000 rounds, random 16-byte salt per vault | Makes each password guess expensive for someone holding a copy of the file, at the level [OWASP recommends](https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html) for PBKDF2-SHA256. The salt makes the work per vault, so precomputed tables do not help. The round count is stored in the file, so raising `KDF_ITER` later does not lock out existing vaults. |
+| IV | 12 random bytes, new on every save | GCM is only safe when an IV is never reused with the same key. |
+| Where | In the page, with WebCrypto; the key is non-extractable | The password and key never reach `server.py` or the disk; the server and the Mac app store only `{v, kdf, iter, salt, iv, ct}`. Locking reloads the page, which drops the key and the decrypted state. |
+
+**Why encrypt a file that never leaves your computer?** Because copies do leave it: Time Machine, iCloud Drive or Dropbox, a repair, a theft, another account on the same machine. Disk encryption such as FileVault protects only until you log in; the vault stays encrypted in every copy, whenever Clasp is locked.
+
+**Why PBKDF2 rather than Argon2 or scrypt?** They resist guessing on GPUs better, but WebCrypto does not offer them, so Clasp would have to ship its own implementation of the most security-critical step. A long passphrase does more for you than the choice of KDF.
 
 ### What an external provider sees
 
