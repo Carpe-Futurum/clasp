@@ -41,7 +41,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         window.title = "Clasp"
         window.minSize = NSSize(width: 520, height: 480)
         window.contentView = web
-        window.backgroundColor = NSColor(calibratedRed: 0.08, green: 0.09, blue: 0.1, alpha: 1)
+        window.backgroundColor = NSColor(srgbRed: 0x0f / 255, green: 0x0d / 255, blue: 0x10 / 255, alpha: 1)  // the page's dark background
         window.center()
         window.setFrameAutosaveName("Clasp")
         window.makeKeyAndOrderFront(nil)
