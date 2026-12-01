@@ -5,6 +5,7 @@ import WebKit
 /// Debug builds only: CLASP_SMOKE=<file.js> runs that script in the page once it has loaded
 /// (an async function body; its return value is printed as JSON), then quits. Release builds
 /// have no way to run outside script in the page.
+/// CLASP_SMOKE_HOLD=1 keeps the app open after the script, until killed (for screenshots).
 @MainActor
 enum Smoke {
     private static var script: String?
@@ -33,7 +34,7 @@ enum Smoke {
                         .flatMap { String(data: $0, encoding: .utf8) } ?? "null"
                     print("SMOKE-RESULT " + out)
                     fflush(stdout)
-                    NSApp.terminate(nil)
+                    if ProcessInfo.processInfo.environment["CLASP_SMOKE_HOLD"] == nil { NSApp.terminate(nil) }
                 } catch {
                     print("SMOKE-ERROR \(error)")
                     fflush(stdout)

@@ -255,6 +255,27 @@ final class VaultLibraryTests: XCTestCase {
         XCTAssertEqual(lib().current.path, work.path)
     }
 
+    func testBookmarkFollowsFolderAndOldListsStillLoad() throws {
+        let work = dir.appendingPathComponent("Work")
+        try FileManager.default.createDirectory(at: work, withIntermediateDirectories: true)
+        let l = lib()
+        let e = l.add(folder: work)
+        XCTAssertNotNil(e.bookmark)
+        XCTAssertEqual(l.access(e.id), .ok)
+        // Renamed in Finder: the bookmark finds it and the entry follows.
+        let moved = dir.appendingPathComponent("Work (old)")
+        try FileManager.default.moveItem(at: work, to: moved)
+        XCTAssertEqual(l.access(e.id), .ok)
+        XCTAssertEqual(lib().vaults.first { $0.id == e.id }?.path, moved.path)
+        // A list saved before bookmarks existed still loads; its entries have none.
+        let old = #"{"vaults":[{"id":"default","name":"Clasp","path":"\#(dir.path)/default"},{"id":"x","name":"Old","path":"/nowhere/old"}],"current":"x"}"#
+        try Data(old.utf8).write(to: dir.appendingPathComponent("lib.json"))
+        let l2 = lib()
+        XCTAssertEqual(l2.vaults.map(\.id), ["default", "x"])
+        XCTAssertNil(l2.vaults[1].bookmark)
+        XCTAssertEqual(l2.access("default"), .ok)  // not made yet, in a folder that can be written
+    }
+
     func testEnvUpdateKeepsOtherLines() throws {
         let f = dir.appendingPathComponent(".env")
         try "# my keys\nANTHROPIC_API_KEY=old\nOTHER=1\n".write(to: f, atomically: true, encoding: .utf8)

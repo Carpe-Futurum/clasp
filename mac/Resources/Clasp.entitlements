@@ -2,8 +2,19 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-	<!-- The hardened runtime blocks the microphone without this. -->
+	<!-- App Sandbox: required on the Mac App Store; the Developer ID build uses it too, so both behave alike. -->
+	<key>com.apple.security.app-sandbox</key>
+	<true/>
+	<!-- Outgoing connections only: the model provider you choose, Ollama on this Mac, the speech model download. -->
+	<key>com.apple.security.network.client</key>
+	<true/>
+	<!-- Speech to text. The hardened runtime and the sandbox both block the microphone without it. -->
 	<key>com.apple.security.device.audio-input</key>
+	<true/>
+	<!-- Vault folders you choose (an existing one, or one kept outside the app's container), remembered as bookmarks. -->
+	<key>com.apple.security.files.user-selected.read-write</key>
+	<true/>
+	<key>com.apple.security.files.bookmarks.app-scope</key>
 	<true/>
 </dict>
 </plist>

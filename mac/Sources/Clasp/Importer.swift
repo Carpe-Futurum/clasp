@@ -82,9 +82,9 @@ struct Importer {
         let web = src.deletingLastPathComponent().deletingLastPathComponent()
         for (from, to) in [(".env", data.env), ("names.local.txt", data.localNames), ("settings.local.json", data.localSettings)] {
             let f = web.appendingPathComponent(from)
-            if fm.fileExists(atPath: f.path) && !fm.fileExists(atPath: to.path) {
-                try fm.copyItem(at: f, to: to)
-                try fm.setAttributes([.posixPermissions: 0o600], ofItemAtPath: to.path)
+            // In the sandbox only the chosen vault file may be read, so these are brought along where allowed.
+            if fm.fileExists(atPath: f.path) && !fm.fileExists(atPath: to.path), (try? fm.copyItem(at: f, to: to)) != nil {
+                try? fm.setAttributes([.posixPermissions: 0o600], ofItemAtPath: to.path)
             }
         }
     }

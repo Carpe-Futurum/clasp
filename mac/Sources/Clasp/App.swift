@@ -22,6 +22,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
 
     func applicationDidFinishLaunching(_ note: Notification) {
         buildMenu()
+        // In the sandbox: reopen the folders you chose before (their bookmarks), so every vault in the list can be read.
+        for v in library.vaults { library.access(v.id) }
         speech = Speech(base: DataDir().speechModels) { text in
             Task { @MainActor in (NSApp.delegate as? AppDelegate)?.window.subtitle = text ?? "" }
         }
@@ -156,6 +158,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
             _ = try? await web.callAsyncJavaScript(
                 "if (typeof saveChain !== 'undefined') { try { await saveChain; } catch (e) {} }", contentWorld: .page)
             await withCheckedContinuation { c in handler.whenWritesDone { c.resume() } }
+            library.access(id)
             library.select(id)
             handler.use(data)
             updateTitle()

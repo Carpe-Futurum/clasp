@@ -31,14 +31,25 @@ reads the same file.
 The page notices the app through `window.CLASP_APP` and then reaches Ollama through `/ollama/…` and
 records the microphone as MP4. Nothing else in it differs from the web version.
 
+**App Sandbox.** Both builds, the Developer ID DMG and the Mac App Store app, run in the App Sandbox
+with the same bundle id, so they behave alike: outgoing connections only (the provider you pick, Ollama
+on this Mac, the speech model download), the microphone, and folders you choose. In the sandbox the
+default folder is the app's container,
+`~/Library/Containers/nl.carpefuturum.clasp/Data/Library/Application Support/Clasp`; point `server.py
+--vault-dir` there to share it with the web version. A vault folder elsewhere, such as
+`~/Library/Application Support/Clasp` from before the sandbox, stays where it is: choose it once in an
+Open panel and Clasp keeps a bookmark to it.
+
 ```bash
 swift test                          # vault, base URLs, chat requests, audio decoding
 scripts/build-app.sh --run          # build/Clasp.app, signed with your Developer ID if there is one
 scripts/smoke.sh                    # end to end with a throwaway vault: Claude, Ollama, speech, reopen
 scripts/release.sh                  # dist/Clasp-<version>.dmg: signed, notarized, stapled
+swift scripts/mas-profile.swift     # the Mac App Store provisioning profile (--check changes nothing)
+scripts/release-mas.sh              # dist-mas/Clasp-<version>-<build>.pkg, validated; --upload sends it
 swift scripts/make-icon.swift       # Resources/AppIcon.icns
 ```
 
-`smoke.sh` runs a debug build with `CLASP_DATA_DIR` pointing at a new temporary folder, so it never
+`smoke.sh` runs a debug build (without the sandbox, unless `build-app.sh --sandbox`) with `CLASP_DATA_DIR` pointing at a new temporary folder, so it never
 sees a real vault. It copies only the `.env` key file from your data folder (or `CLASP_SMOKE_ENV`), for
 the Anthropic key, and needs Ollama with a small model (`scripts/smoke.sh <model>`, default `ling:8b`).
