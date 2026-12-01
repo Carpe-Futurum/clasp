@@ -31,3 +31,8 @@ jobs:
         with:
           node-version: 22
       - run: node tests/test_page.mjs
+  mac:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - run: swift test --package-path mac

@@ -189,7 +189,9 @@
 <script>
 'use strict';
 // ---------------------------------------------------------------- settings
-const OLLAMA = 'http://localhost:11434';
+// The Mac app (it sets CLASP_APP) reaches Ollama through itself: a clasp:// page cannot call localhost.
+const IN_APP = !!globalThis.CLASP_APP;
+const OLLAMA = IN_APP ? '/ollama' : 'http://localhost:11434';
 // External providers are proxied by server.py. Their keys live in the encrypted
 // vault (or in .env next to server.py) and never go anywhere but that server.
 const DEFAULT_MODEL = 'anthropic';
@@ -325,7 +327,7 @@ function setSaved(ok, err) {
   el.classList.toggle('err', !ok);
   el.textContent = ok ? `saved ${new Date().toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}` : 'NOT SAVED';
   if (conflict) showBanner(CONFLICT_MSG);
-  else if (!ok) showBanner(`Could not save the vault (${err}). Is the Clasp server still running? Your last messages are only in this tab.`);
+  else if (!ok) showBanner(`Could not save the vault (${err}).${IN_APP ? '' : ' Is the Clasp server still running?'} Your last messages are only in this tab.`);
   else hideBanner();
 }
 
@@ -656,8 +658,11 @@ async function record(btn, box, done) {
   const timeEl = btn.querySelector('.mic-time');
   let stream;
   try { stream = await navigator.mediaDevices.getUserMedia({ audio: true }); }
-  catch { return showBanner('Clasp could not use the microphone. Allow it for this page (the icon in the address bar) and try again.'); }
-  const type = ['audio/webm;codecs=opus', 'audio/mp4', 'audio/ogg;codecs=opus'].find(t => MediaRecorder.isTypeSupported(t)) || '';
+  catch { return showBanner(IN_APP ? 'Clasp could not use the microphone. Allow it under System Settings → Privacy & Security → Microphone, then try again.'
+                                   : 'Clasp could not use the microphone. Allow it for this page (the icon in the address bar) and try again.'); }
+  // The app decodes with macOS, which reads MP4 but not WebM.
+  const types = IN_APP ? ['audio/mp4'] : ['audio/webm;codecs=opus', 'audio/mp4', 'audio/ogg;codecs=opus'];
+  const type = types.find(t => MediaRecorder.isTypeSupported(t)) || '';
   const chunks = [], rec = recorder = new MediaRecorder(stream, type ? { mimeType: type } : {});
   const audio = () => new Blob(chunks, { type: rec.mimeType || type });
   const limit = setTimeout(() => rec.state === 'recording' && rec.stop(), 5 * 60 * 1000);  // five minutes at most
@@ -726,7 +731,7 @@ micBtn.onclick = () => record(micBtn, input, () => { setInput(!!openSession()); 
 
 async function speechToText(blob) {
   if (!blob.size) return '';
-  const res = await fetch('/api/transcribe', { method: 'POST', body: blob,
+  const res = await fetch('/api/transcribe', { method: 'POST', body: await blob.arrayBuffer(),  // a Blob body does not reach the Mac app
     headers: { 'Content-Type': blob.type || 'application/octet-stream', 'X-Couch': '1', 'X-Couch-Token': TOKEN } });
   const j = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(j.error || `Your speech could not be turned into text (the Clasp server answered ${res.status}).`);
