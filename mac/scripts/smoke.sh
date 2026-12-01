@@ -41,8 +41,8 @@ except ValueError:
 
 mkdir -p "$WORK/data"
 [ -f "$ENV_FILE" ] && cp "$ENV_FILE" "$WORK/data/.env" && chmod 600 "$WORK/data/.env"
-# Reuse a downloaded speech model so repeated runs do not fetch it again.
-CACHE="$HOME/Library/Caches/nl.carpefuturum.clasp.smoke-speech"
+# Share the app's downloaded speech model (re-creatable, no personal data), so it is fetched only once.
+CACHE="$HOME/Library/Caches/nl.carpefuturum.clasp/speech"
 mkdir -p "$CACHE"
 ln -s "$CACHE" "$WORK/data/speech"
 
