@@ -72,6 +72,18 @@ final class VaultTests: XCTestCase {
         XCTAssertEqual(files(), ["clasp.vault"])
     }
 
+    func testFolderAndEnvMadePrivate() throws {
+        let fm = FileManager.default
+        try fm.createDirectory(at: dir, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o755])
+        let env = dir.appendingPathComponent(".env")
+        XCTAssertTrue(fm.createFile(atPath: env.path, contents: Data("OPENAI_API_KEY=sk-test\n".utf8), attributes: [.posixPermissions: 0o644]))
+        _ = VaultStore(dir: dir)
+        let e = Env(file: env, process: [:])
+        XCTAssertEqual(e["OPENAI_API_KEY"], "sk-test")
+        XCTAssertEqual((try fm.attributesOfItem(atPath: dir.path))[.posixPermissions] as? Int, 0o700)
+        XCTAssertEqual((try fm.attributesOfItem(atPath: env.path))[.posixPermissions] as? Int, 0o600)
+    }
+
     func testKeepsCouchName() async throws {
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         let old = blob("old")

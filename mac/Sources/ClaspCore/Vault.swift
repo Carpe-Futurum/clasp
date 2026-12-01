@@ -24,6 +24,7 @@ public actor VaultStore {
         self.dir = dir
         self.today = today
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+        try? FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: dir.path)  // also a folder made before
     }
 
     public static func etag(_ data: Data) -> String {

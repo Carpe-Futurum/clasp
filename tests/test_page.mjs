@@ -29,7 +29,7 @@ const ctx = vm.createContext({
 vm.runInContext(script + `
 ;globalThis.T = { redact, redactRules, privacyNote, toks, cpt, formatMarkdown, words, hostOf,
   recallBlock, recalledSessions, buildMessages, transcript, searchSessions, runMemoryTool, toProvider, excerpts, CLAIM_RE, passages, packVec, unpackVec, cosine, nearest, passageText, parseSections, joinSections, applySectionUpdates, isSectioned, CASE_SECTIONS, CONSOLIDATE_PROMPT, NOTES_PROMPT, CLASP_PROMPT, entryDoc, newEntries, notesJournal, journalTree,
-  setEmbed: f => { embed = f; }, mayBeLookup, LOOKUP_RE, prepMaterial, clip,
+  setEmbed: f => { embed = f; }, isCloud, safeCut, gist, mayBeLookup, LOOKUP_RE, prepMaterial, clip,
   setRedact: text => { state = { settings: { redact: text } }; },
   setState: st => { state = st; } };`, ctx);
 const T = ctx.T;
@@ -142,7 +142,7 @@ const said = (n, text) => ({ n, started: `2026-11-0${n}T10:00:00Z`, ended: 'x', 
 const past = [said(1, 'We agreed on a weekend plan. Plans help.'), said(2, 'The plan for the weekend fell through.'), said(3, 'Alex and I talked about money.')];
 assert.deepEqual(Array.from(T.searchSessions(past, 'weekend plan', []), x => x.n), [1, 2]);
 assert.deepEqual(Array.from(T.searchSessions(past, 'weekend money', []), x => x.n), []);
-assert.deepEqual(Array.from(T.searchSessions(past, 'partner', [{ from: 'Alex', to: 'partner' }]), x => x.n), []);
+assert.deepEqual(Array.from(T.searchSessions(past, 'partner', (T.setRedact('Kim = partner'), T.redactRules())), x => x.n), []);
 T.setRedact('Alex = partner');
 assert.deepEqual(Array.from(T.searchSessions(past, 'partner money', T.redactRules()), x => x.n), [3]);
 assert.equal(T.searchSessions(past, '  ', []).length, 0);
@@ -299,5 +299,32 @@ const jt = T.journalTree([oldEntry, newEntry, { id: 'c3', at: '2025-12-30T09:00:
 assert.equal(JSON.stringify(jt.map(y => [y.year, y.months.map(m => [m.month, m.items.map(e => e.id)])])),
   JSON.stringify([[2026, [['November', ['b2', 'a1']], ['October', ['d4']]]], [2025, [['December', ['c3']]]]]));
 assert.equal(T.journalTree([]).length, 0);
+
+// security review fixes (Dec 2026)
+// Ollama cloud models are not local
+assert.equal(T.isCloud({ name: 'gpt-oss:120b-cloud' }), true);
+assert.equal(T.isCloud({ name: 'deepseek-v3.1:cloud' }), true);
+assert.equal(T.isCloud({ name: 'some-model:latest', remote_host: 'https://ollama.com:443' }), true);
+assert.equal(T.isCloud({ name: 'qwen3:8b' }), false);
+// longest name first, one pass: no surname leaks, a replacement is never replaced again
+assert.equal(filter('Anna = partner\nAnna de Vries = colleague', 'Then Anna de Vries met Anna.'), 'Then colleague met partner.');
+assert.equal(filter('Sam = Alex\nAlex = partner', 'Sam and Alex'), 'Alex and partner');
+// one Unicode form: precomposed and decomposed names match each other
+assert.equal(filter('Zoë = friend', 'and Zoë came'), 'and friend came');
+assert.equal(filter('Zoë = friend', 'and Zoë came'), 'and friend came');
+// a cut for length never splits a filtered name, so no fragment gets past the filter
+{
+  T.setRedact('Alexander = partner\nAnna de Vries = colleague');
+  const rules = T.redactRules();
+  const long = 'x'.repeat(37) + ' Alexander ' + 'y'.repeat(300) + ' Anna de Vries ' + 'z'.repeat(48);
+  const out = T.redact(T.clip(long, 100), rules);
+  assert.doesNotMatch(out, /Alex|Anna|Vries/);
+  const note = Array(28).fill('w').join(' ') + ' Anna de Vries said so';
+  assert.doesNotMatch(T.redact(T.gist(note), rules), /Anna|Vries/);
+  assert.equal(T.safeCut('ab Alexander', 6), 3);
+  modelValue = 'ollama:qwen3:8b';           // a local model: nothing leaves, cuts stay put
+  assert.equal(T.safeCut('ab Alexander', 6), 6);
+  modelValue = 'anthropic';
+}
 
 console.log('page tests passed');

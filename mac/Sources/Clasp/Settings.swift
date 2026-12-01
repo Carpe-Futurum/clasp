@@ -118,9 +118,13 @@ final class SettingsModel: ObservableObject {
         var changes: [String: String?] = ["OPENAI_BASE_URL": b]
         if !anthropic.isEmpty { changes["ANTHROPIC_API_KEY"] = anthropic }
         if !openai.isEmpty { changes["OPENAI_API_KEY"] = openai }
+        // The saved key was meant for the old address. Sent to a new one it could end up with
+        // someone else, so it goes unless a new key comes with the new address.
+        let dropKey = openai.isEmpty && b != baseURL && keyStatus["OPENAI_API_KEY"] == true
+        if dropKey { changes.updateValue(nil, forKey: "OPENAI_API_KEY") }
         do {
             try Env.update(file: file, changes)
-            message = "Saved."
+            message = dropKey ? "Saved. The OpenAI-compatible key was removed because the address changed; enter the key for the new address." : "Saved."
         } catch {
             message = "Could not save: \(error.localizedDescription)"
             return false

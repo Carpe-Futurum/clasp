@@ -79,6 +79,11 @@ args = ap.parse_args()
 
 VDIR = pathlib.Path(args.vault_dir)
 VDIR.mkdir(mode=0o700, parents=True, exist_ok=True)
+if os.name != 'nt':
+    try:
+        os.chmod(VDIR, 0o700)  # also a folder made before, or by hand
+    except OSError as e:
+        print(f'Could not make {VDIR} private: {e}', file=sys.stderr)
 # Couch was this project's earlier name: a vault made then keeps its file name.
 VAULT_NAME = 'couch.vault' if (VDIR / 'couch.vault').exists() else 'clasp.vault'
 VAULT = VDIR / VAULT_NAME
@@ -150,6 +155,13 @@ def load_env():
     """Keys from .env; the process environment only fills what .env leaves out."""
     out = {}
     env = data_file('.env')
+    if env.exists() and os.name != 'nt' and env.stat().st_mode & 0o077:
+        # It holds API keys: readable by you only, also when made by hand.
+        try:
+            os.chmod(env, 0o600)
+            print(f'{env} was readable by other accounts; it is now yours only.', file=sys.stderr)
+        except OSError as e:
+            print(f'Warning: {env} is readable by other accounts on this computer ({e}).', file=sys.stderr)
     if env.exists():
         for line in env.read_text().splitlines():
             if '=' in line and not line.lstrip().startswith('#'):

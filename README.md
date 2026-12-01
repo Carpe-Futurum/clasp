@@ -129,7 +129,7 @@ Choose a password, read the notice, and enter your local crisis contacts. Then o
 | Groq | `https://api.groq.com/openai/v1` | any hosted model |
 | Google Gemini | `https://generativelanguage.googleapis.com/v1beta/openai` | `gemini-…` |
 | LM Studio | `http://localhost:1234/v1` | the loaded model |
-| Ollama (local) | none needed | listed automatically |
+| Ollama (local) | none needed | listed automatically; Ollama's cloud models (`-cloud`) are left out, since they run on ollama.com |
 
 The Anthropic SDK is used only for Anthropic models. Every other provider goes over plain HTTP, so `requirements.txt` is optional if you don't use Claude.
 
@@ -179,7 +179,7 @@ These go in your data folder (on macOS `~/Library/Application Support/Clasp`), n
 
 ### Names to filter
 
-Add rules under **Notes → Filtered names**, one per line, as `Name = replacement`. Matching is whole-word and case-insensitive, and it works in any alphabet. Filtering applies to every external provider. Local Ollama models get the real text.
+Add rules under **Notes → Filtered names**, one per line, as `Name = replacement`. Matching is whole-word and case-insensitive, and it works in any alphabet. Where names overlap, the longest wins, so `Anna de Vries` is replaced whole even with a rule for `Anna`. Accented names match however they were typed, and text shortened to fit is never cut through a listed name. Filtering applies to every external provider. Local Ollama models get the real text.
 
 ## Customising
 

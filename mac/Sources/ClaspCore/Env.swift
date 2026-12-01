@@ -18,6 +18,7 @@ public struct DataDir {
                 .appendingPathComponent("Clasp", isDirectory: true)
         }
         try? FileManager.default.createDirectory(at: self.root, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+        try? FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: self.root.path)  // also a folder made before
     }
 
     public var vault: URL { root }
@@ -39,6 +40,10 @@ public struct Env {
 
     public init(file: URL, process: [String: String] = ProcessInfo.processInfo.environment) {
         var out: [String: String] = [:]
+        // It holds API keys: readable by you only, also when made by hand.
+        if let mode = (try? FileManager.default.attributesOfItem(atPath: file.path))?[.posixPermissions] as? Int, mode & 0o077 != 0 {
+            try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: file.path)
+        }
         if let text = try? String(contentsOf: file, encoding: .utf8) {
             for line in text.components(separatedBy: .newlines) where line.contains("=") && !line.trimmingCharacters(in: .whitespaces).hasPrefix("#") {
                 let parts = line.split(separator: "=", maxSplits: 1, omittingEmptySubsequences: false)

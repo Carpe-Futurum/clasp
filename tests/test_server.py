@@ -99,6 +99,10 @@ class ServerTest(unittest.TestCase):
         env = {**os.environ, 'OPENAI_API_KEY': 'sk-env-fallback', 'OPENAI_BASE_URL': cls.up_base,
                'ANTHROPIC_BASE_URL': f'http://127.0.0.1:{cls.up.server_port}'}
         (pathlib.Path(cls.tmp.name) / 'names.local.txt').write_bytes(b'Alex = partner\n')  # read from the data folder
+        os.chmod(cls.tmp.name, 0o755)  # a folder and .env others can read: the server makes them private
+        envf = pathlib.Path(cls.tmp.name) / '.env'
+        envf.write_bytes(b'# no keys here\n')
+        os.chmod(envf, 0o644)
         cls.proc = subprocess.Popen([sys.executable, str(ROOT / 'server.py'), '--port', str(cls.port), '--vault-dir', cls.tmp.name, '--speech-model', 'off'],
                                     env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         cls.base = f'http://127.0.0.1:{cls.port}'
@@ -291,6 +295,11 @@ class ServerTest(unittest.TestCase):
         status, body, _ = self.call('GET', '/local-names')
         self.assertEqual((status, body), (200, b'Alex = partner\n'))
         self.assertEqual(self.call('GET', '/local-names', token=False)[0], 401)
+
+    @unittest.skipIf(os.name == 'nt', 'POSIX permissions')
+    def test_data_folder_and_env_are_private(self):
+        self.assertEqual(os.stat(self.tmp.name).st_mode & 0o777, 0o700)
+        self.assertEqual(os.stat(pathlib.Path(self.tmp.name) / '.env').st_mode & 0o777, 0o600)
 
     def test_bad_requests(self):
         self.assertEqual(self.chat(provider='nope')[0], 400)
