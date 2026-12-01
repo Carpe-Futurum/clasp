@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Clasp: local server for the encrypted AI listener.
+"""Clasp: local server for the encrypted journal you talk things through with.
 
 Serves index.html and stores ONE opaque vault blob. Everything is encrypted in
 the browser (AES-256-GCM, key from the password via PBKDF2-SHA256), so the

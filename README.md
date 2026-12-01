@@ -12,7 +12,7 @@ Clasp is a small self-hosted web app for ongoing, reflective conversations with 
 Bring your own model: Anthropic Claude, any OpenAI-compatible API (OpenAI, OpenRouter, Mistral, Groq, DeepSeek, Gemini, LM Studio, vLLM and others), or a local model through [Ollama](https://ollama.com). With a local Ollama model, nothing leaves your computer at all.
 
 > [!IMPORTANT]
-> Clasp is an AI model. It is not a therapist, not a person, not a licensed professional and not a medical device, and it can be wrong. It is told never to present itself as a therapist. If you are in crisis, contact a local crisis line or emergency services.
+> Clasp is a journal app, not a therapist and not a medical device. It lets an AI model of your choice talk things through with you; that model is not a person or a licensed professional, it can be wrong, and it is told never to present itself as a therapist. If you are in crisis, contact a local crisis line or emergency services.
 
 The conversations in the screenshots are made up.
 
