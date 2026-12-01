@@ -1,3 +1,4 @@
+import AppKit
 import ClaspCore
 import Foundation
 import WebKit
@@ -159,7 +160,16 @@ final class SchemeHandler: NSObject, WKURLSchemeHandler {
     private func chat(_ req: URLRequest, _ r: Reply) async {
         guard let body = req.httpBody, body.count <= VaultStore.maxBytes, let chat = ChatRequest(json: body) else { return r.send(400) }
         // Read .env on every turn, like a restart of server.py would, so an edited key applies at once.
-        let proxy = ChatProxy(env: Env(file: data.env))
+        let env = Env(file: data.env)
+        // Nothing goes to a cloud provider before you have allowed that provider once.
+        if let target = ProviderConsent.target(provider: chat.provider, baseUrl: chat.baseUrl, env: env),
+           !(await ProviderConsent.shared.ask(target, window: (NSApp.delegate as? AppDelegate)?.window)) {
+            r.head(200, "application/x-ndjson")
+            let line = try! JSONSerialization.data(withJSONObject: ["error": "Not sent: you haven't allowed Clasp to send to \(target.name). You can allow it the next time Clasp asks; it asks again with your next message."])
+            r.body(line + Data("\n".utf8))
+            return r.finish()
+        }
+        let proxy = ChatProxy(env: env)
         r.head(200, "application/x-ndjson")
         await proxy.run(chat) { obj in
             guard let line = try? JSONSerialization.data(withJSONObject: obj) else { return true }
