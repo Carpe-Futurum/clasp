@@ -28,7 +28,7 @@ const ctx = vm.createContext({
 });
 vm.runInContext(script + `
 ;globalThis.T = { redact, redactRules, privacyNote, toks, cpt, formatMarkdown, words, hostOf,
-  recallBlock, recalledSessions, buildMessages, transcript, searchSessions, runMemoryTool, toProvider, excerpts, CLAIM_RE, passages, packVec, unpackVec, cosine, nearest, passageText, parseSections, joinSections, applySectionUpdates, isSectioned, CASE_SECTIONS, CONSOLIDATE_PROMPT, NOTES_PROMPT, CLASP_PROMPT, entryDoc, newEntries, notesJournal,
+  recallBlock, recalledSessions, buildMessages, transcript, searchSessions, runMemoryTool, toProvider, excerpts, CLAIM_RE, passages, packVec, unpackVec, cosine, nearest, passageText, parseSections, joinSections, applySectionUpdates, isSectioned, CASE_SECTIONS, CONSOLIDATE_PROMPT, NOTES_PROMPT, CLASP_PROMPT, entryDoc, newEntries, notesJournal, journalTree,
   setEmbed: f => { embed = f; }, mayBeLookup, LOOKUP_RE, prepMaterial, clip,
   setRedact: text => { state = { settings: { redact: text } }; },
   setState: st => { state = st; } };`, ctx);
@@ -293,5 +293,11 @@ assert.ok(nj.includes('# Journal entries since the last session') && nj.includes
 assert.ok(nj.includes('# Journal entries brought into this session') && nj.includes('Before anything'), 'older entry brought in');
 assert.equal(T.notesJournal({ ...s2, entriesIn: [] }).includes('Before anything'), false);
 assert.ok(T.NOTES_PROMPT.includes('goes into the case file just like something said in a session'));
+
+// the journal tree beside the Write screen: newest first, by year and month
+const jt = T.journalTree([oldEntry, newEntry, { id: 'c3', at: '2025-12-30T09:00:00Z', text: 'Last year.' }, { id: 'd4', at: '2026-10-03T09:00:00Z', text: 'October.' }]);
+assert.equal(JSON.stringify(jt.map(y => [y.year, y.months.map(m => [m.month, m.items.map(e => e.id)])])),
+  JSON.stringify([[2026, [['November', ['b2', 'a1']], ['October', ['d4']]]], [2025, [['December', ['c3']]]]]));
+assert.equal(T.journalTree([]).length, 0);
 
 console.log('page tests passed');

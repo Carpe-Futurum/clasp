@@ -94,7 +94,7 @@
   #lock button { width: 100%; padding: 10px; font-size: 14px; }
   #lock-msg { min-height: 20px; margin-top: 12px; font-size: 13px; color: var(--error); }
   #lock-warn { color: var(--text-dim) !important; font-size: 12px !important; margin-top: 14px; }
-  #write { position: fixed; inset: 0; background: var(--bg); z-index: 4; display: flex; justify-content: center; padding: 24px; }
+  #write { position: fixed; inset: 0; background: var(--bg); z-index: 4; display: flex; justify-content: center; gap: 24px; padding: 24px; }
   #write[hidden] { display: none; }
   #write .card { width: min(760px, 100%); display: flex; flex-direction: column; gap: 12px; }
   .write-head { display: flex; align-items: baseline; gap: 12px; }
@@ -104,6 +104,22 @@
   #write-text:focus { border-color: var(--accent); }
   #write-text.interim { color: var(--text-muted); }
   #write .spacer { flex: 1; }
+  /* The journal as a tree beside the Write screen: year, month, entry */
+  #write-tree { width: 230px; flex: none; overflow-y: auto; border-right: 1px solid var(--border); padding: 2px 14px 2px 0; font-size: 13px; }
+  #write-tree[hidden] { display: none; }
+  #write-tree summary { cursor: pointer; color: var(--text-muted); padding: 4px 2px; user-select: none; }
+  #write-tree summary:hover { color: var(--text); }
+  #write-tree details details { margin-left: 12px; }
+  #write-tree .leaf { display: block; width: 100%; text-align: left; border: none; margin: 1px 0; padding: 5px 8px 5px 14px; border-radius: 6px; color: var(--text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #write-tree .leaf:hover:not(:disabled) { background: var(--bg-chip); color: var(--text); }
+  #write-tree .leaf.on { background: var(--bg-user); color: var(--text); }
+  #write-tree .leaf b { font-weight: 500; color: var(--text); margin-right: 6px; }
+  #write-new { width: 100%; margin-bottom: 10px; }
+  @media (max-width: 760px) {
+    #write { flex-direction: column; justify-content: flex-start; align-items: center; gap: 12px; }
+    #write .card { flex: 1; min-height: 0; }
+    #write-tree { width: min(760px, 100%); flex: none; max-height: 28vh; border-right: none; border-bottom: 1px solid var(--border); padding: 0 0 10px; }
+  }
   #notice { position: fixed; inset: 0; background: var(--bg); display: flex; align-items: center; justify-content: center; z-index: 9; padding: 24px; }
   #notice .card { max-width: 460px; }
   #notice h2 { font-size: 20px; font-weight: 500; margin-bottom: 10px; }
@@ -173,11 +189,12 @@
 </div>
 
 <div id="write" hidden>
+  <nav id="write-tree" aria-label="Your journal" hidden></nav>
   <div class="card">
     <div class="write-head"><h2>Journal entry</h2><span id="write-date"></span></div>
     <textarea id="write-text" placeholder="Write whatever is on your mind. Clasp doesn't answer an entry; it can read it later, and you can talk about it in a session."></textarea>
-    <div class="row"><button id="write-mic" class="mic" hidden aria-label="Talk"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg><span class="mic-time"></span></button><span class="spacer"></span><button id="write-close" title="Your draft is kept">Close</button><button class="primary" id="write-save">Save entry</button></div>
-    <div class="hint">Saved encrypted in your vault, like your sessions. A draft is kept while you write.</div>
+    <div class="row"><button id="write-mic" class="mic" hidden aria-label="Talk"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg><span class="mic-time"></span></button><button id="write-talk" hidden title="Start a session about this entry, or bring it into the open one">Talk about this</button><span class="spacer"></span><button id="write-close" title="Your draft is kept">Close</button><button class="primary" id="write-save">Save entry</button></div>
+    <div class="hint" id="write-hint">Saved encrypted in your vault, like your sessions. A draft is kept while you write.</div>
   </div>
 </div>
 
@@ -652,7 +669,8 @@ function autoGrow() { input.style.height = 'auto'; input.style.height = Math.min
 const micBtn = $('mic'), MIC_TITLE = 'Talk: click, speak, click again. Your speech becomes text on this computer.';
 let recorder = null;
 micBtn.title = MIC_TITLE;
-micBtn.hidden = $('write-mic').hidden = !(globalThis.navigator?.mediaDevices?.getUserMedia && globalThis.MediaRecorder);
+const canRecord = !!(globalThis.navigator?.mediaDevices?.getUserMedia && globalThis.MediaRecorder);
+micBtn.hidden = $('write-mic').hidden = !canRecord;
 micBtn.title = $('write-mic').title = MIC_TITLE;
 // Records into `box`; `btn` shows the level ring and timer. One recording at a time.
 async function record(btn, box, done) {
@@ -887,11 +905,72 @@ const entryDoc = e => ({ entry: e, n: 'e' + e.id, started: e.at, ended: e.at, no
 const docLabel = x => x.entry ? `your entry of ${fmtDate(x.started)}` : `session ${x.n}`;
 const writeBox = $('write'), writeText = $('write-text');
 let draftTimer = null;
+let viewing = null;  // the id of a past entry open in the Write screen; null while writing a new one
 const keepDraft = () => { clearTimeout(draftTimer); state.draft = writeText.value.trim() ? { text: writeText.value, at: new Date().toISOString() } : null; return save(); };
+// Past entries, newest first, by year and month: [{ year, months: [{ month, items }] }].
+function journalTree(list) {
+  const years = [];
+  for (const e of [...list].sort((a, b) => b.at.localeCompare(a.at))) {
+    const d = new Date(e.at), year = d.getFullYear(), month = d.toLocaleDateString('en-GB', { month: 'long' });
+    let y = years.at(-1);
+    if (y?.year !== year) years.push(y = { year, months: [] });
+    let m = y.months.at(-1);
+    if (m?.month !== month) y.months.push(m = { month, items: [] });
+    m.items.push(e);
+  }
+  return years;
+}
+function renderTree() {
+  const tree = $('write-tree'), years = journalTree(entries());
+  tree.hidden = !years.length;
+  const sel = viewing && entries().find(e => e.id === viewing), selAt = sel ? new Date(sel.at) : null;
+  const first = { y: years[0]?.year, m: years[0]?.months[0].month };
+  tree.innerHTML = `<button id="write-new" class="${viewing ? '' : 'primary'}">New entry</button>` + years.map(y => {
+    const openY = selAt ? selAt.getFullYear() === y.year : y.year === first.y;
+    return `<details${openY ? ' open' : ''}><summary>${y.year}</summary>` + y.months.map(m => {
+      const openM = openY && (selAt ? selAt.toLocaleDateString('en-GB', { month: 'long' }) === m.month : m.month === first.m);
+      return `<details${openM ? ' open' : ''}><summary>${escapeHtml(m.month)} <span style="color:var(--text-faint)">${m.items.length}</span></summary>` +
+        m.items.map(e => `<button class="leaf${e.id === viewing ? ' on' : ''}" data-entry="${e.id}" title="${escapeHtml(fmtDate(e.at))}"><b>${escapeHtml(new Date(e.at).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric' }))}</b>${escapeHtml(e.text.slice(0, 80))}</button>`).join('') +
+        '</details>';
+    }).join('') + '</details>';
+  }).join('');
+  $('write-new').onclick = () => showInWrite(null);
+  for (const b of tree.querySelectorAll('.leaf')) b.onclick = () => showInWrite(b.dataset.entry);
+}
+// An edited past entry is kept as soon as you move on from it; emptying it does not delete it (that is under Notes).
+function keepViewed() {
+  const e = viewing && entries().find(x => x.id === viewing), text = writeText.value.trim();
+  if (!e || !text || text === e.text) return false;
+  Object.assign(e, { text, edited: new Date().toISOString() });
+  delete state.index?.sessions?.['e' + e.id];  // searched by meaning again, as it is now
+  save(); indexSessions();
+  return true;
+}
+function paintWrite() {
+  const e = viewing && entries().find(x => x.id === viewing);
+  $('write-date').textContent = e ? fmtDate(e.at) + (e.edited ? ' · edited' : '') : fmtDate(new Date().toISOString());
+  $('write-save').textContent = e ? 'Save changes' : 'Save entry';
+  $('write-close').title = e ? 'Your changes are kept' : 'Your draft is kept';
+  $('write-talk').hidden = !e;
+  $('write-mic').hidden = !!e || !canRecord;
+  $('write-hint').textContent = e ? 'An entry from your journal. You can edit it here; to delete it, empty it under Notes.'
+    : 'Saved encrypted in your vault, like your sessions. A draft is kept while you write.';
+}
+function showInWrite(id) {
+  if (recorder) return;  // finish speaking first
+  if (viewing) keepViewed(); else keepDraft();
+  viewing = id && entries().some(e => e.id === id) ? id : null;
+  writeText.value = viewing ? entries().find(e => e.id === viewing).text : state.draft?.text || '';
+  renderTree();
+  paintWrite();
+  writeText.focus();
+}
 function openWrite() {
   if (busy || !state) return;
+  viewing = null;
   writeText.value = state.draft?.text || '';
-  $('write-date').textContent = fmtDate(new Date().toISOString());
+  renderTree();
+  paintWrite();
   drawer.classList.remove('open');
   writeBox.hidden = false;
   writeText.focus();
@@ -899,14 +978,16 @@ function openWrite() {
 function closeWrite() {
   if (writeBox.hidden) return;
   if (recorder) recorder.stop();
-  keepDraft();
+  if (viewing) { keepViewed(); viewing = null; writeText.value = ''; } else keepDraft();
   writeBox.hidden = true;
   render();
 }
-writeText.addEventListener('input', () => { clearTimeout(draftTimer); draftTimer = setTimeout(keepDraft, 1500); });
+writeText.addEventListener('input', () => { if (viewing) return; clearTimeout(draftTimer); draftTimer = setTimeout(keepDraft, 1500); });
+$('write-talk').onclick = () => { const id = viewing; keepViewed(); viewing = null; writeText.value = ''; writeBox.hidden = true; talkAbout(id); };
 $('write-close').onclick = closeWrite;
 $('write-btn').onclick = openWrite;
 $('write-save').onclick = async () => {
+  if (viewing) { keepViewed(); renderTree(); paintWrite(); return; }
   const text = writeText.value.trim();
   if (!text) return closeWrite();
   clearTimeout(draftTimer);
