@@ -8,6 +8,8 @@ import UniformTypeIdentifiers
 @MainActor
 struct Importer {
     let data: DataDir
+    /// The default folder gets the welcome on first launch; a vault folder added later simply shows Create.
+    var isDefault = true
 
     static func vaultFile(in dir: URL) -> URL? {
         ["couch.vault", "clasp.vault"].map { dir.appendingPathComponent($0) }
@@ -16,7 +18,7 @@ struct Importer {
 
     /// With no vault yet: start a new one, or import an existing one first.
     func offerOnFirstLaunch(window: NSWindow, then done: @escaping () -> Void) {
-        guard Self.vaultFile(in: data.vault) == nil, ProcessInfo.processInfo.environment["CLASP_SMOKE"] == nil else { return done() }
+        guard isDefault, Self.vaultFile(in: data.vault) == nil, ProcessInfo.processInfo.environment["CLASP_SMOKE"] == nil else { return done() }
         let a = NSAlert()
         a.messageText = "Welcome to Clasp"
         a.informativeText = """

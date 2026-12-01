@@ -198,3 +198,60 @@ final class AudioTests: XCTestCase {
         XCTAssertThrowsError(try AudioDecode.pcm16k(Data("not audio".utf8)))
     }
 }
+
+final class VaultLibraryTests: XCTestCase {
+    var dir: URL!
+
+    override func setUp() {
+        dir = FileManager.default.temporaryDirectory.appendingPathComponent("clasp-lib-\(UUID().uuidString)")
+        try! FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+    }
+
+    override func tearDown() { try? FileManager.default.removeItem(at: dir) }
+
+    func lib() -> VaultLibrary {
+        VaultLibrary(defaultFolder: dir.appendingPathComponent("default"), store: FileStore(url: dir.appendingPathComponent("lib.json")))
+    }
+
+    func testDefaultAlwaysFirstAndKept() {
+        let l = lib()
+        XCTAssertEqual(l.vaults.map(\.id), [VaultLibrary.defaultID])
+        XCTAssertEqual(l.current.path, dir.appendingPathComponent("default").path)
+        l.remove(VaultLibrary.defaultID)
+        XCTAssertEqual(l.vaults.count, 1)
+    }
+
+    func testAddRenameSelectRemovePersist() throws {
+        let work = dir.appendingPathComponent("Work")
+        try FileManager.default.createDirectory(at: work, withIntermediateDirectories: true)
+        try Data("keep".utf8).write(to: work.appendingPathComponent("clasp.vault"))
+        var l = lib()
+        let e = l.add(folder: work)
+        XCTAssertEqual(e.name, "Work")
+        XCTAssertEqual(l.add(folder: work).id, e.id)  // the same folder is not added twice
+        XCTAssertEqual(l.add(folder: dir.appendingPathComponent("x/Work")).name, "Work 2")
+        l.rename(e.id, to: "  Job  ")
+        l.select(e.id)
+        l = lib()  // read back from the store
+        XCTAssertEqual(l.current.name, "Job")
+        XCTAssertEqual(l.vaults.count, 3)
+        l.remove(e.id)
+        XCTAssertEqual(l.currentID, VaultLibrary.defaultID)
+        // Removing from the list never touches the files.
+        XCTAssertEqual(try String(contentsOf: work.appendingPathComponent("clasp.vault"), encoding: .utf8), "keep")
+        l.move(VaultLibrary.defaultID, to: work)
+        XCTAssertEqual(lib().current.path, work.path)
+    }
+
+    func testEnvUpdateKeepsOtherLines() throws {
+        let f = dir.appendingPathComponent(".env")
+        try "# my keys\nANTHROPIC_API_KEY=old\nOTHER=1\n".write(to: f, atomically: true, encoding: .utf8)
+        try Env.update(file: f, ["ANTHROPIC_API_KEY": "new", "OPENAI_BASE_URL": "http://localhost:1234/v1"])
+        XCTAssertEqual(try String(contentsOf: f, encoding: .utf8), "# my keys\nANTHROPIC_API_KEY=new\nOTHER=1\nOPENAI_BASE_URL=http://localhost:1234/v1\n")
+        try Env.update(file: f, ["ANTHROPIC_API_KEY": nil, "OPENAI_BASE_URL": ""])
+        XCTAssertEqual(try String(contentsOf: f, encoding: .utf8), "# my keys\nOTHER=1\n")
+        let perms = try FileManager.default.attributesOfItem(atPath: f.path)[.posixPermissions] as? Int
+        XCTAssertEqual(perms, 0o600)
+        XCTAssertEqual(Env(file: f, process: [:])["OTHER"], "1")
+    }
+}

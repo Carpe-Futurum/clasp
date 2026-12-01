@@ -10,8 +10,9 @@ final class SchemeHandler: NSObject, WKURLSchemeHandler {
     nonisolated static let scheme = "clasp"
     nonisolated static let home = URL(string: "clasp://app/")!
 
-    let data: DataDir
-    let vault: VaultStore
+    /// The open vault's folder. Changed only by AppDelegate.openVault, between page loads.
+    private(set) var data: DataDir
+    private(set) var vault: VaultStore
     let speech: Speech
     let ollama = Streamer(timeout: 900)  // a large model can take minutes to load
     private var live: [ObjectIdentifier: Task<Void, Never>] = [:]
@@ -27,6 +28,11 @@ final class SchemeHandler: NSObject, WKURLSchemeHandler {
         self.data = data
         self.vault = VaultStore(dir: data.vault)
         self.speech = speech
+    }
+
+    func use(_ data: DataDir) {
+        self.data = data
+        self.vault = VaultStore(dir: data.vault)
     }
 
     /// One response, ended once. Every call is a no-op after the page has cancelled the request:

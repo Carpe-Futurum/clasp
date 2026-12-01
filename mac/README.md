@@ -11,11 +11,19 @@ no Xcode project, built the same way as [AutoWindow](https://github.com/Carpe-Fu
   cache, server-side fallback, tool use with thinking blocks passed back) and OpenAI-compatible APIs
   (base-URL checks, no redirects, the no-tools fallback), and in-memory audio decoding.
 
-**Your files.** The app reads and writes `~/Library/Application Support/Clasp` (**File → Show Data
-Folder in Finder**), the same folder as `server.py`: the vault (`clasp.vault`, or `couch.vault` if that
-is the one there), its `.bak` and daily copies, and `.env`, `names.local.txt` and `settings.local.json`.
-API keys belong inside the encrypted vault (**Notes → Models and API keys**); `ANTHROPIC_API_KEY`,
-`OPENAI_API_KEY` and `OPENAI_BASE_URL` in `.env` there are only a fallback when the vault has none.
+**Your files and vaults.** A vault is a folder, as with `server.py --vault-dir <folder>`: the vault
+file (`clasp.vault`, or `couch.vault` if that is the one there), its `.bak` and daily copies, and that
+vault's own `.env`, `names.local.txt` and `settings.local.json`. The first vault is
+`~/Library/Application Support/Clasp`, the folder `server.py` also uses by default. **Clasp → Settings…**
+(⌘,) lists the vaults: add a folder, open, rename, change its folder, show it in Finder, or remove it from
+the list (its files are never deleted). With more than one vault, a menu in the title bar and **File →
+Open Vault** switch between them; switching lets saves finish, then locks the open vault. The list is
+kept in the app's preferences, not in a vault.
+
+API keys belong inside the encrypted vault (**Notes → Models and API keys**), and keys there take
+precedence. The **API Keys** pane of Settings edits the fallback `.env` of the open vault's folder
+(`ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `OPENAI_BASE_URL`): it shows only whether a key is set, never its
+value, and writes the file with owner-only permissions. `server.py` reads the same file.
 
 The page notices the app through `window.CLASP_APP` and then reaches Ollama through `/ollama/…` and
 records the microphone as MP4. Nothing else in it differs from the web version.
