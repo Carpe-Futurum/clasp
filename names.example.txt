@@ -1,0 +1,5 @@
+# Copy to names.local.txt (git-ignored) and list the real names to filter,
+# one per line: Name = replacement. Each rule is added to your vault's
+# filter list once, on unlock; edit it there afterwards (Notes > Filtered names).
+Alex = partner
+Sam = daughter

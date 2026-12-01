@@ -1,0 +1,19 @@
+# Secrets and private data: never commit
+.env
+vault/
+*.vault
+*.vault.bak
+.tmp-*
+
+# Local environment
+.venv/
+__pycache__/
+.DS_Store
+
+# Personal name-filter rules
+names.local.txt
+settings.local.json
+
+# Vault snapshots and the access token, if the vault lives elsewhere
+*.vault.*
+.access-token

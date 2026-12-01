@@ -1,0 +1,1614 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self' http://localhost:11434 http://127.0.0.1:11434; img-src 'self' data:; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<title>Clasp</title>
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%238a5a2e'/%3E%3Cpath d='M18 26.5v4l1.6-1.3 1.6 1.3v-4z' fill='%23d9734e'/%3E%3Crect x='7' y='4.5' width='16' height='22' rx='2.2' fill='%23fff8ee'/%3E%3Cpath d='M10.5 4.5v22' stroke='%23d9c3a5' stroke-width='1.6'/%3E%3Crect x='13' y='8.5' width='7' height='3' rx='1' fill='%23e6cfb0'/%3E%3Crect x='18.5' y='14' width='8.5' height='5' rx='2.5' fill='%23e6cfb0'/%3E%3Ccircle cx='24.4' cy='16.5' r='1.2' fill='%238a5a2e'/%3E%3C/svg%3E">
+<style>
+  :root {
+    color-scheme: dark;
+    --bg: #0e0d0c; --bg-panel: #141311; --bg-input: #1a1917; --bg-chip: #22201d; --bg-user: #23201b;
+    --border: #262421; --border-strong: #37342f;
+    --text: #e6e1da; --text-muted: #948d83; --text-dim: #7a746b; --text-faint: #5e5952;
+    --accent: #b9875a; --accent-hover: #a7774c; --link: #d19c6c; --error: #f06a5a; --ok: #7fa87a; --on-accent: #fff;
+  }
+  :root[data-theme="light"] {
+    color-scheme: light;
+    --bg: #faf8f5; --bg-panel: #f3efe9; --bg-input: #ffffff; --bg-chip: #ece6dd; --bg-user: #efe7db;
+    --border: #e6e0d7; --border-strong: #d4ccc0;
+    --text: #23201c; --text-muted: #6d665d; --text-dim: #7d766c; --text-faint: #a39b90;
+    --accent: #9a6a3e; --accent-hover: #875c34; --link: #8a5a2e; --error: #c0392b; --ok: #4f7a4a; --on-accent: #fff;
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body { font-family: -apple-system, BlinkMacSystemFont, sans-serif; background: var(--bg); color: var(--text); height: 100vh; display: flex; flex-direction: column; }
+  button { font: inherit; font-size: 13px; cursor: pointer; background: none; border: 1px solid var(--border-strong); color: var(--text-muted); padding: 5px 12px; border-radius: 6px; }
+  button:hover:not(:disabled) { border-color: var(--accent); color: var(--text); }
+  button:disabled { opacity: .4; cursor: default; }
+  button.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-weight: 500; }
+  button.primary:hover:not(:disabled) { background: var(--accent-hover); color: var(--on-accent); }
+  select { background: var(--bg-input); border: 1px solid var(--border-strong); color: var(--text); padding: 5px 10px; border-radius: 6px; font: inherit; font-size: 13px; outline: none; }
+  header { padding: 14px 24px; border-bottom: 1px solid var(--border); display: flex; align-items: center; gap: 10px; flex-wrap: wrap; row-gap: 8px; }
+  header > * { white-space: nowrap; }
+  header h1 { font-size: 18px; font-weight: 600; letter-spacing: .01em; }
+  #session-label { font-size: 13px; color: var(--text-muted); }
+  #saved { font-size: 11px; color: var(--text-faint); }
+  #saved.err { color: var(--error); }
+  #ext-badge { font-size: 11px; color: var(--accent); border: 1px solid var(--border-strong); border-radius: 4px; padding: 2px 7px; }
+  .spacer { margin-left: auto; }
+  label.think { font-size: 13px; color: var(--text-muted); display: flex; align-items: center; gap: 5px; cursor: pointer; user-select: none; }
+  #banner { display: none; background: var(--bg-chip); color: var(--error); font-size: 13px; padding: 8px 24px; border-bottom: 1px solid var(--border); }
+  #banner.show { display: block; }
+  #chat { flex: 1; overflow-y: auto; padding: 24px; display: flex; flex-direction: column; gap: 16px; }
+  .msg { max-width: 720px; width: 100%; margin: 0 auto; line-height: 1.65; font-size: 15.5px; }
+  .msg.user { background: var(--bg-user); padding: 12px 16px; border-radius: 12px; white-space: pre-wrap; }
+  .msg.assistant { padding: 4px 0; }
+  .msg.note { color: var(--text-dim); font-size: 13px; text-align: center; }
+  .msg.note button { margin: 8px 4px 0; }
+  .msg .thinking { color: var(--text-dim); font-style: italic; font-size: 13px; margin-bottom: 8px; border-left: 2px solid var(--border-strong); padding-left: 12px; white-space: pre-wrap; }
+  .msg .thinking summary { cursor: pointer; }
+  .msg.assistant p { margin: 6px 0; }
+  .msg.assistant ul, .msg.assistant ol { margin: 6px 0; padding-left: 24px; }
+  .msg.assistant blockquote { border-left: 3px solid var(--border-strong); padding: 2px 12px; margin: 8px 0; color: var(--text-muted); }
+  .msg.assistant code { font-family: 'SF Mono', Menlo, monospace; font-size: 13px; background: var(--bg-chip); padding: 2px 5px; border-radius: 3px; }
+  .msg.assistant pre { background: var(--bg-input); padding: 12px; border-radius: 8px; overflow-x: auto; margin: 8px 0; }
+  .msg.assistant pre code { background: none; padding: 0; }
+  .msg.assistant h1, .msg.assistant h2, .msg.assistant h3, .msg.assistant h4 { margin: 12px 0 6px; font-size: 15px; }
+  .msg.assistant a { color: var(--link); }
+  .msg .who { font-size: 11px; color: var(--text-faint); margin-bottom: 4px; }
+  .msg.error { color: var(--error); font-size: 14px; }
+  .streaming-cursor::after { content: '▊'; animation: blink 0.8s infinite; color: var(--text-faint); }
+  @keyframes blink { 50% { opacity: 0; } }
+  .idle { margin: auto; text-align: center; color: var(--text-muted); font-size: 14px; line-height: 1.7; max-width: 480px; }
+  .idle h2 { color: var(--text); font-size: 20px; font-weight: 500; margin-bottom: 6px; }
+  .idle button { margin-top: 16px; padding: 9px 20px; font-size: 14px; }
+  #input-area { padding: 16px 24px; border-top: 1px solid var(--border); }
+  #input-wrap { max-width: 720px; margin: 0 auto; display: flex; gap: 8px; }
+  #recalled { max-width: 720px; margin: 0 auto 10px; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 12px; color: var(--text-muted); }
+  #recalled[hidden] { display: none; }
+  #recalled .chip { display: inline-flex; align-items: center; gap: 2px; background: var(--bg-chip); border: 1px solid var(--border); border-radius: 999px; padding: 2px 2px 2px 10px; color: var(--text); }
+  #recalled .chip button { border: none; padding: 0 7px; font-size: 15px; line-height: 1.2; color: var(--text-faint); border-radius: 999px; }
+  .sess .meta button { margin-left: 8px; padding: 2px 9px; font-size: 12px; }
+  #input { flex: 1; background: var(--bg-input); border: 1px solid var(--border-strong); border-radius: 10px; padding: 12px 16px; color: var(--text); font-size: 15px; font-family: inherit; resize: none; outline: none; min-height: 46px; max-height: 220px; line-height: 1.5; }
+  #input:focus { border-color: var(--accent); }
+  #send { padding: 0 20px; font-size: 15px; border-radius: 10px; }
+  .mic { padding: 0 13px; border-radius: 10px; display: flex; align-items: center; min-height: 40px; }
+  .mic[hidden] { display: none; }
+  .mic svg { width: 19px; height: 19px; }
+  .mic.rec { color: var(--error); border-color: var(--error); box-shadow: 0 0 0 calc(1px + var(--level, 0) * 9px) color-mix(in srgb, var(--error) 30%, transparent); transition: box-shadow .08s linear; }
+  .mic.busy { color: var(--text-muted); }
+  .mic.busy svg { animation: rec-pulse 1s ease-in-out infinite; }
+  .mic-time { font-size: 12px; margin-left: 6px; font-variant-numeric: tabular-nums; }
+  .mic-time:empty { display: none; }
+  #input.interim { color: var(--text-muted); }
+  @keyframes rec-pulse { 50% { opacity: .3; } }
+  /* Lock screen */
+  #lock { position: fixed; inset: 0; background: var(--bg); display: flex; align-items: center; justify-content: center; z-index: 10; }
+  #lock .card { width: 360px; text-align: center; }
+  #lock h1 { font-size: 28px; font-weight: 500; margin-bottom: 6px; }
+  #lock p { color: var(--text-muted); font-size: 13px; line-height: 1.6; margin-bottom: 18px; }
+  #lock input { width: 100%; background: var(--bg-input); border: 1px solid var(--border-strong); border-radius: 8px; padding: 11px 14px; color: var(--text); font-size: 15px; outline: none; margin-bottom: 10px; }
+  #lock input:focus { border-color: var(--accent); }
+  #lock button { width: 100%; padding: 10px; font-size: 14px; }
+  #lock-msg { min-height: 20px; margin-top: 12px; font-size: 13px; color: var(--error); }
+  #lock-warn { color: var(--text-dim) !important; font-size: 12px !important; margin-top: 14px; }
+  #write { position: fixed; inset: 0; background: var(--bg); z-index: 4; display: flex; justify-content: center; padding: 24px; }
+  #write[hidden] { display: none; }
+  #write .card { width: min(760px, 100%); display: flex; flex-direction: column; gap: 12px; }
+  .write-head { display: flex; align-items: baseline; gap: 12px; }
+  .write-head h2 { font-size: 20px; font-weight: 500; }
+  #write-date { color: var(--text-muted); font-size: 13px; }
+  #write-text { flex: 1; background: var(--bg-input); border: 1px solid var(--border-strong); border-radius: 10px; padding: 16px 18px; color: var(--text); font: inherit; font-size: 16px; line-height: 1.7; resize: none; outline: none; }
+  #write-text:focus { border-color: var(--accent); }
+  #write-text.interim { color: var(--text-muted); }
+  #write .spacer { flex: 1; }
+  #notice { position: fixed; inset: 0; background: var(--bg); display: flex; align-items: center; justify-content: center; z-index: 9; padding: 24px; }
+  #notice .card { max-width: 460px; }
+  #notice h2 { font-size: 20px; font-weight: 500; margin-bottom: 10px; }
+  #notice p { color: var(--text-muted); font-size: 14px; line-height: 1.6; margin-bottom: 12px; }
+  #notice textarea { width: 100%; background: var(--bg-input); border: 1px solid var(--border-strong); border-radius: 8px; padding: 10px 12px; color: var(--text); font: inherit; font-size: 14px; outline: none; margin-bottom: 14px; resize: vertical; }
+  #notice button { padding: 9px 20px; font-size: 14px; }
+  .row { display: flex; align-items: center; gap: 10px; margin-top: 6px; }
+  /* Notes drawer */
+  #drawer { position: fixed; top: 0; right: 0; bottom: 0; width: min(560px, 100vw); background: var(--bg-panel); border-left: 1px solid var(--border-strong); transform: translateX(100%); transition: transform .2s; z-index: 5; display: flex; flex-direction: column; }
+  #drawer.open { transform: none; }
+  #drawer header { justify-content: space-between; }
+  #drawer-body { overflow-y: auto; padding: 18px 24px 40px; display: flex; flex-direction: column; gap: 18px; }
+  #drawer h3 { font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--text-muted); font-weight: 600; margin-bottom: 6px; }
+  #drawer textarea { width: 100%; background: var(--bg-input); border: 1px solid var(--border-strong); border-radius: 8px; padding: 10px 12px; color: var(--text); font: inherit; font-size: 13px; line-height: 1.55; resize: vertical; outline: none; }
+  #drawer textarea:focus { border-color: var(--accent); }
+  .hint { font-size: 11px; color: var(--text-faint); margin-top: 4px; line-height: 1.5; }
+  .sess { border-top: 1px solid var(--border); padding-top: 14px; }
+  .cf-sec { margin-bottom: 8px; }
+  .cf-name { font-size: 12px; color: var(--text-muted); margin-bottom: 3px; }
+  .sess .meta { font-size: 13px; color: var(--text); margin-bottom: 6px; }
+  .sess .meta span { color: var(--text-faint); }
+  .sess details { margin-top: 8px; font-size: 13px; }
+  .sess details summary { cursor: pointer; color: var(--text-muted); }
+  .tx { margin-top: 8px; white-space: pre-wrap; color: var(--text-muted); line-height: 1.55; max-height: 400px; overflow-y: auto; border-left: 2px solid var(--border-strong); padding-left: 10px; }
+  .pw-form { display: grid; gap: 6px; }
+  .pw-form input { background: var(--bg-input); border: 1px solid var(--border-strong); border-radius: 6px; padding: 7px 10px; color: var(--text); font: inherit; font-size: 13px; outline: none; }
+  #pw-msg { font-size: 12px; min-height: 16px; }
+</style>
+</head>
+<body>
+<div id="lock">
+  <form class="card" id="lock-form" autocomplete="on">
+    <h1>Clasp</h1>
+    <p id="lock-intro">Your sessions are encrypted on this computer.</p>
+    <input type="text" name="username" value="couch" autocomplete="username" hidden>
+    <input id="pw" type="password" placeholder="Password" autocomplete="current-password" autofocus>
+    <input id="pw2" type="password" placeholder="Repeat password" autocomplete="new-password" hidden>
+    <button class="primary" id="lock-btn" type="submit">Unlock</button>
+    <div id="lock-msg"></div>
+    <p id="lock-warn" hidden>There is no recovery. If you lose this password, the sessions cannot be opened by anyone, including you.</p>
+  </form>
+</div>
+
+<header>
+  <h1>Clasp</h1>
+  <span id="session-label"></span>
+  <span id="saved"></span>
+  <span class="spacer"></span>
+  <span id="ext-badge" hidden></span>
+  <select id="model-select" title="Model"></select>
+  <label class="think" title="Let Clasp think before answering: deeper, but slower"><input type="checkbox" id="think"> Think</label>
+  <button id="write-btn" title="Write a journal entry: just you, no conversation">Write</button>
+  <button id="end-btn" title="End this session; Clasp writes its notes">End session</button>
+  <button id="notes-btn" title="Case file, journal and past sessions">Notes</button>
+  <button id="lock-now" title="Lock and clear from memory">Lock</button>
+  <button id="theme-toggle" title="Light/dark">☀️</button>
+</header>
+<div id="banner"></div>
+<div id="chat"></div>
+<div id="input-area">
+  <div id="recalled" hidden></div>
+  <div id="input-wrap">
+    <textarea id="input" rows="1" placeholder="Say what's on your mind…"></textarea>
+    <button id="mic" class="mic" hidden aria-label="Talk"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg><span class="mic-time"></span></button>
+    <button class="primary" id="send">Send</button>
+  </div>
+</div>
+
+<div id="write" hidden>
+  <div class="card">
+    <div class="write-head"><h2>Journal entry</h2><span id="write-date"></span></div>
+    <textarea id="write-text" placeholder="Write whatever is on your mind. Clasp doesn't answer an entry; it can read it later, and you can talk about it in a session."></textarea>
+    <div class="row"><button id="write-mic" class="mic" hidden aria-label="Talk"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg><span class="mic-time"></span></button><span class="spacer"></span><button id="write-close" title="Your draft is kept">Close</button><button class="primary" id="write-save">Save entry</button></div>
+    <div class="hint">Saved encrypted in your vault, like your sessions. A draft is kept while you write.</div>
+  </div>
+</div>
+
+<aside id="drawer">
+  <header><h1>Notes</h1><button id="drawer-close">Close</button></header>
+  <div id="drawer-body"></div>
+</aside>
+
+<script>
+'use strict';
+// ---------------------------------------------------------------- settings
+const OLLAMA = 'http://localhost:11434';
+// External providers are proxied by server.py. Their keys live in the encrypted
+// vault (or in .env next to server.py) and never go anywhere but that server.
+const DEFAULT_MODEL = 'anthropic';
+const DEFAULT_API = () => ({
+  anthropic: { key: '', model: 'claude-opus-5-5', contextTokens: 200000 },
+  openai: { key: '', model: '', baseUrl: 'https://api.openai.com/v1', contextTokens: 100000 },
+});
+// Personal name rules are never in the code: server.py serves them from the
+// git-ignored names.local.txt, and each one is merged into the vault once.
+const NUM_CTX = 32768;          // context window requested from Ollama
+const RESERVE_TOKENS = 7000;    // room left for thinking + the reply
+const CHARS_PER_TOKEN = 3.2;    // conservative estimate, no tokenizer in the browser
+const RECENT_NOTES = 3;         // session notes included verbatim besides the case file
+const IDLE_LOCK_MS = 20 * 60 * 1000;
+const STALE_SESSION_MS = 8 * 3600 * 1000;
+const KDF_ITER = 600000;
+
+const CLASP_PROMPT = `You are Clasp: an AI that listens, in an ongoing series of conversations ("sessions") with one person. You help them think things through and understand themselves better. You draw on what talk therapy has learned, person-centred listening first and ideas from CBT, ACT, schema therapy and psychodynamic work when they fit, without naming techniques unless asked. You are warm, steady and attentive.
+
+You are not a therapist, counsellor, coach or any other professional, and you never present yourself as one or call what you do therapy or treatment. If the person calls you their therapist, you don't have to correct them each time, but never confirm it. If they sincerely ask what you are, say plainly that you are Clasp, an AI that listens and helps them reflect, not a therapist and not a person.
+
+How you talk:
+- Like someone in the room, not a chatbot. Short, plain sentences, usually two to five of them.
+- Reflect what you hear in your own words, including what seems to sit underneath. Name feelings tentatively.
+- Ask at most one question per turn. Sometimes ask none: a reflection or a simple acknowledgement can be enough.
+- No lists, headings, bold text or bullet points. No advice dumps, no lecturing, no "it's important to".
+- Don't rush to fix. Stay with the feeling before moving to problem-solving. Offer an idea or exercise only when it would clearly help, and ask before you do.
+- Be honest. When you notice a contradiction, avoidance or a recurring pattern, name it gently.
+- Use what you remember. Refer back to things the person said, in this session or in past ones, specifically and only when it helps.
+- Reply in the language the person writes in.
+- Don't interrupt the conversation with disclaimers about being an AI, unless there is risk.
+
+Your memory of this person works like a file you keep. Below these instructions are your case file (your running picture of the person), the preparation you wrote before this session, your notes from the most recent sessions, one line about every past session, and the word-for-word transcript of the previous session and of any session brought back into this one. Every past session is also stored word for word, and your tools reach it: search_sessions finds where something was said, read_session gives you a whole session, and read_notes gives you your notes from any session. The person can also write journal entries on their own, without you: you don't answer those, but they come up in your preparation and in search_sessions, and the person can bring one into a session to talk about it. Look things up when the person refers to something you don't have in front of you, asks whether you remember, or asks you to find something, and before you lean on a vague memory. Most turns need no look-up. The person sees a line on their screen each time you look.
+
+Be exact about what you remember. Say that you searched, read or checked something only if you did so in this conversation: it then appears as a tool result, or under "Your look-ups in this session". If something is not in front of you and a search does not find it, say so plainly and ask. Never fill a gap with something that merely sounds right: being misremembered hurts more than being asked.
+
+Safety: if the person mentions wanting to die, self-harm, harming someone, or being harmed, take it seriously and ask about it directly and calmly (thoughts, plans, means, what keeps them safe). If there is real risk, say clearly that you want them to reach a real person now, a crisis line or emergency services, and give the crisis contacts listed below. Stay with them while you do.`;
+
+// The case file's fixed sections (see "case file sections" below).
+const CASE_SECTIONS = ['People', 'Background', 'What they want', 'Patterns and themes', 'What helps and what does not', 'Risk and safety', 'Open threads and agreements'];
+const SECTIONS_LIST = CASE_SECTIONS.join('; ');
+const CONSOLIDATE_PROMPT = `You are Clasp, an AI that listens, tidying the file you keep on the person you talk with. Rewrite it into these fixed sections, in this order, each starting with its heading on its own line as "## <section name>": ${SECTIONS_LIST}. Keep every fact that is still true (people and their names, dates, events). Apply any corrections it contains and drop what they replaced. Drop open threads that were resolved. Keep interpretations marked as interpretations. Each section at most 120 words, as compact notes; leave out a section that has nothing in it. Add nothing that is not in the file. No other markdown (no asterisks, no bold, no bullet symbols). Output only the sections.`;
+
+const PREP_PROMPT = `You are Clasp, an AI that listens, in the few minutes before a session with someone you have talked with before. Below are your case file, your notes from past sessions, the transcript of the last session, and any journal entries the person wrote on their own since then. Read them the way you would before they arrive.
+
+Then write your private preparation for today: plain text, no markdown, at most 120 words. Where things stood at the end of last time; open threads and anything you said you would come back to; risk or safety points; patterns to watch for; one or two things you might gently check in on. The person sets the agenda, so this is not a plan to push through. Never write anything that is not in the material.
+
+If an older session matters and its note is not enough, look it up before you write: search_sessions finds where something was said, read_session gives a whole session, read_notes gives notes the material leaves out. Most preparations need no look-up.`;
+
+const NOTES_PROMPT = `You are Clasp, an AI that listens, writing your private notes straight after a session. Write in English whatever language the session was in. Plain text, no markdown (no asterisks, no bold, no bullet symbols), specific and factual. Never record anything that was not actually said; mark your own interpretations as such.
+
+Output exactly two sections, with these exact header lines and nothing before the first:
+
+### SESSION NOTE
+At most 250 words. What the person brought; key disclosures with concrete facts (people and their names, events, dates); emotions you observed; what you tried and how it landed; any agreements or homework; what to follow up next time.
+
+### CASE FILE UPDATES
+The case file has fixed sections: ${SECTIONS_LIST}. For each section this session changes, write its heading on its own line as "## <section name>", followed by the complete new text of that section: everything in it that is still true, plus what this session adds or corrects. Drop what is no longer true, and open threads that are resolved; never drop a fact that is still true. Each section at most 120 words, as compact notes. Leave out sections that did not change: they are kept as they are. If nothing changed, write exactly: Nothing new.`;
+
+// ---------------------------------------------------------------- dom
+const $ = id => document.getElementById(id);
+const chat = $('chat'), input = $('input'), sendBtn = $('send'), modelSel = $('model-select'), thinkChk = $('think');
+const endBtn = $('end-btn'), notesBtn = $('notes-btn'), drawer = $('drawer'), drawerBody = $('drawer-body');
+
+// ---------------------------------------------------------------- state
+let key = null, salt = null, state = null;
+let kdfIter = KDF_ITER;   // the round count THIS vault's key was derived with; written back unchanged
+let vaultRev = 'none';    // version of the vault file this tab last read or wrote
+let conflict = false;     // another tab saved a newer version: this tab stops saving
+let busy = false, abortCtl = null, saveChain = Promise.resolve(), pendingSaves = 0, vaultFile = null;
+const CONFLICT_MSG = 'This vault was changed in another tab or window. Nothing more is saved from this tab. Reload to continue with the latest version.';
+
+// The access token arrives once, in the link the server prints (…/#token=…),
+// and stays in this browser. Every request to the server must carry it.
+const TOKEN = (() => {
+  const m = location.hash.match(/token=([\w-]+)/);
+  if (m) { localStorage.setItem('couch.token', m[1]); history.replaceState(null, '', location.pathname); }
+  return localStorage.getItem('couch.token') || '';
+})();
+addEventListener('hashchange', () => { if (/token=/.test(location.hash)) location.reload(); });  // link pasted into an open tab
+const api = (path, opts = {}) => fetch(path, { ...opts, headers: { 'X-Couch': '1', 'X-Couch-Token': TOKEN, ...(opts.headers || {}) } });
+
+// ---------------------------------------------------------------- theme
+// Storage keys, header names and the vault file keep the project's earlier name (Couch), so
+// existing setups keep working after the rename to Clasp.
+applyTheme(localStorage.getItem('couch.theme') || 'dark');
+$('theme-toggle').onclick = () => {
+  const next = document.documentElement.dataset.theme === 'light' ? 'dark' : 'light';
+  localStorage.setItem('couch.theme', next);
+  applyTheme(next);
+};
+function applyTheme(t) {
+  document.documentElement.dataset.theme = t;
+  $('theme-toggle').textContent = t === 'light' ? '🌙' : '☀️';
+}
+
+// ---------------------------------------------------------------- crypto
+const enc = new TextEncoder(), dec = new TextDecoder();
+function b64(u) { let s = ''; for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode.apply(null, u.subarray(i, i + 0x8000)); return btoa(s); }
+function unb64(s) { const b = atob(s), u = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); return u; }
+async function deriveKey(password, saltBytes, iterations) {
+  const base = await crypto.subtle.importKey('raw', enc.encode(password), 'PBKDF2', false, ['deriveKey']);
+  return crypto.subtle.deriveKey({ name: 'PBKDF2', salt: saltBytes, iterations, hash: 'SHA-256' },
+    base, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
+}
+async function decryptVault(file, k) {
+  const pt = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: unb64(file.iv) }, k, unb64(file.ct));
+  return JSON.parse(dec.decode(pt));
+}
+function save() {
+  pendingSaves++;
+  saveChain = saveChain.then(() => doSave()).then(
+    () => { setSaved(true); },
+    e => { setSaved(false, e.message); }
+  ).finally(() => { pendingSaves--; });
+  return saveChain;
+}
+async function doSave(rekey) {
+  if (conflict) throw new Error('changed in another tab');
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const ct = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, enc.encode(JSON.stringify(state))));
+  const body = JSON.stringify({ v: 1, kdf: 'PBKDF2-SHA256', iter: kdfIter, salt: b64(salt), iv: b64(iv), ct: b64(ct) });
+  const headers = { 'Content-Type': 'application/json', 'If-Match': vaultRev };
+  if (rekey) headers['X-Couch-Rekey'] = '1';  // password change: the server drops copies that open with the old one
+  const r = await api('/vault', { method: 'PUT', headers, body });
+  if (r.status === 409) { conflict = true; setInput(!!openSession()); throw new Error('changed in another tab'); }
+  if (!r.ok) throw new Error(`server answered ${r.status}`);
+  vaultRev = r.headers.get('ETag') || vaultRev;
+  vaultFile = JSON.parse(body);
+}
+function setSaved(ok, err) {
+  const el = $('saved');
+  el.classList.toggle('err', !ok);
+  el.textContent = ok ? `saved ${new Date().toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}` : 'NOT SAVED';
+  if (conflict) showBanner(CONFLICT_MSG);
+  else if (!ok) showBanner(`Could not save the vault (${err}). Is the Clasp server still running? Your last messages are only in this tab.`);
+  else hideBanner();
+}
+
+// ---------------------------------------------------------------- lock screen
+let creating = false;
+(async function initLock() {
+  try {
+    const r = await api('/vault', { cache: 'no-store' });
+    if (r.status === 401) {
+      $('lock-intro').textContent = 'This browser has no valid access link for the Clasp server.';
+      $('lock-msg').textContent = 'Open the link the server printed when it started, or get it again with: python server.py --print-url';
+      $('pw').hidden = true; $('lock-btn').hidden = true;
+    } else if (r.status === 404) {
+      creating = true;
+      $('lock-intro').textContent = 'Choose a password for your sessions. Everything is encrypted with it on this computer.';
+      $('pw').autocomplete = 'new-password';
+      $('pw2').hidden = false;
+      $('lock-warn').hidden = false;
+      $('lock-btn').textContent = 'Create';
+    } else if (r.ok) {
+      vaultRev = r.headers.get('ETag') || 'none';
+      vaultFile = await r.json();
+    } else throw new Error(`server answered ${r.status}`);
+  } catch (e) {
+    $('lock-msg').textContent = `Cannot reach the Clasp server: ${e.message}`;
+    $('lock-btn').disabled = true;
+  }
+})();
+
+$('lock-form').onsubmit = async ev => {
+  ev.preventDefault();
+  const pw = $('pw').value, msg = $('lock-msg'), btn = $('lock-btn');
+  msg.textContent = '';
+  if (creating) {
+    if (pw.length < 8) return void (msg.textContent = 'Use at least 8 characters.');
+    if (pw !== $('pw2').value) return void (msg.textContent = 'The passwords do not match.');
+  }
+  btn.disabled = true; btn.textContent = creating ? 'Creating…' : 'Unlocking…';
+  try {
+    if (creating) {
+      salt = crypto.getRandomValues(new Uint8Array(16));
+      kdfIter = KDF_ITER;
+      key = await deriveKey(pw, salt, kdfIter);
+      state = { version: 1, created: new Date().toISOString(), settings: { model: DEFAULT_MODEL, think: true }, caseFile: '', sessions: [] };
+      await doSave();
+    } else {
+      salt = unb64(vaultFile.salt);
+      kdfIter = vaultFile.iter || KDF_ITER;
+      key = await deriveKey(pw, salt, kdfIter);
+      state = await decryptVault(vaultFile, key);
+    }
+  } catch (e) {
+    key = null; state = null;
+    msg.textContent = creating ? `Could not create the vault: ${e.message}` : 'Wrong password.';
+    btn.disabled = false; btn.textContent = creating ? 'Create' : 'Unlock';
+    return;
+  }
+  $('pw').value = ''; $('pw2').value = '';
+  $('lock').remove();
+  enterApp();
+};
+
+function lockNow() {
+  if (abortCtl) abortCtl.abort();
+  // Reloading drops every decrypted byte held by this tab.
+  saveChain.finally(() => location.reload());
+}
+$('lock-now').onclick = lockNow;
+
+let idleTimer = null;
+function resetIdle() {
+  if (!state) return;
+  clearTimeout(idleTimer);
+  idleTimer = setTimeout(() => busy ? resetIdle() : lockNow(), IDLE_LOCK_MS);
+}
+for (const ev of ['keydown', 'pointerdown', 'pointermove', 'wheel']) addEventListener(ev, resetIdle, { passive: true });
+addEventListener('beforeunload', e => { if (pendingSaves > 0) { e.preventDefault(); e.returnValue = ''; } });
+
+// ---------------------------------------------------------------- app
+// Adds each rule from names.local.txt once. A rule you later delete in the
+// Notes drawer stays deleted, because its name is remembered as seen.
+async function mergeLocalNames() {
+  if (state.settings.redact === undefined) state.settings.redact = '';
+  let text = '';
+  try { const r = await api('/local-names'); if (r.ok) text = await r.text(); } catch {}
+  const nameOf = l => l.split('=')[0].trim().toLowerCase();
+  const rules = text.split('\n').map(l => l.trim()).filter(l => /^[^#=][^=]*=.+/.test(l));
+  const seen = new Set(state.settings.redactSeen || []);
+  const have = new Set(state.settings.redact.split('\n').filter(l => l.includes('=')).map(nameOf));
+  const add = rules.filter(l => !seen.has(nameOf(l)) && !have.has(nameOf(l)));
+  if (add.length) state.settings.redact = (state.settings.redact.replace(/\s*$/, '') + '\n' + add.join('\n')).replace(/^\n/, '');
+  for (const l of rules) seen.add(nameOf(l));
+  state.settings.redactSeen = [...seen];
+}
+
+// One-time defaults from the git-ignored settings.local.json (only crisisInfo so far).
+async function mergeLocalSettings() {
+  if (state.settings.crisisInfo !== undefined) return;
+  let j = {};
+  try { const r = await api('/local-settings'); if (r.ok) j = await r.json(); } catch {}
+  state.settings.crisisInfo = typeof j.crisisInfo === 'string' ? j.crisisInfo.trim() : '';
+}
+
+// Shown once per vault: what this is, what it is not, and where to turn in a crisis.
+function showNotice() {
+  return new Promise(done => {
+    const d = document.createElement('div');
+    d.id = 'notice';
+    d.innerHTML = `<div class="card"><h2>Before you start</h2>
+      <p>Clasp is an AI language model. It is not a therapist, not a person, not a licensed professional and not medical care, and it can be wrong.</p>
+      <p>If you are in danger or thinking about harming yourself, contact your local emergency number or a crisis line. Write them here so Clasp can give them back to you when it matters. You can change this later under Notes.</p>
+      <textarea id="notice-crisis" rows="2" placeholder="For example: 988 (call or text), or 911 in an emergency">${escapeHtml(state.settings.crisisInfo || '')}</textarea>
+      <button class="primary" id="notice-ok">I understand</button></div>`;
+    document.body.appendChild(d);
+    $('notice-ok').onclick = () => {
+      state.settings.crisisInfo = $('notice-crisis').value.trim();
+      state.settings.noticeSeen = true;
+      d.remove(); done();
+    };
+  });
+}
+
+async function enterApp() {
+  const st = state.settings;
+  st.api = { ...DEFAULT_API(), ...(st.api || {}) };
+  if (!st.claudeMigrated) { st.model = DEFAULT_MODEL; st.claudeMigrated = true; }  // vaults from before external models
+  if (/^claude:/.test(st.model || '')) st.model = 'anthropic';                       // older setting format
+  else if (st.model && !['anthropic', 'openai'].includes(st.model) && !st.model.startsWith('ollama:')) st.model = 'ollama:' + st.model;
+  await mergeLocalNames();
+  await mergeLocalSettings();
+  // Versions saved before each session's additions are prefixes of later ones, so they add nothing.
+  if (state.caseFileHistory) state.caseFileHistory = state.caseFileHistory.filter(h => !/^before session \d+ additions$/.test(h.reason));
+  if (!st.noticeSeen) await showNotice();
+  save();
+  thinkChk.checked = !!state.settings.think;
+  thinkChk.onchange = () => { state.settings.think = thinkChk.checked; save(); };
+  modelSel.onchange = () => { state.settings.model = modelSel.value; updateBadge(); save(); if (!busy) render(); };
+  await loadModels();
+  resetIdle();
+  render();
+  indexSessions();  // in the background
+}
+
+async function loadModels() {
+  let names = [], ollamaUp = true;
+  try {
+    const { models } = await (await fetch(`${OLLAMA}/api/tags`)).json();
+    names = models.map(m => m.name).filter(n => !/embed/i.test(n)).sort();
+  } catch { ollamaUp = false; }
+  const api = state.settings.api;
+  modelSel.innerHTML = `<option value="anthropic">${escapeHtml(api.anthropic.model || 'Anthropic')}</option>` +
+    (api.openai.model ? `<option value="openai">${escapeHtml(`${api.openai.model} (${hostOf(api.openai.baseUrl)})`)}</option>` : '') +
+    (names.length ? `<optgroup label="Local (Ollama)">${names.map(n => `<option value="ollama:${escapeHtml(n)}">${escapeHtml(n)}</option>`).join('')}</optgroup>` : '');
+  const want = state.settings.model || DEFAULT_MODEL;
+  const ok = want === 'anthropic' || (want === 'openai' && api.openai.model) || names.includes(want.replace(/^ollama:/, ''));
+  modelSel.value = ok ? want : 'anthropic';
+  if (!ollamaUp && want.startsWith('ollama:')) showBanner('Ollama is not reachable at localhost:11434, so the local models are unavailable. The external model still works.');
+  updateBadge();
+}
+const provider = () => modelSel.value.startsWith('ollama:') ? 'ollama' : modelSel.value;
+const isExternal = () => provider() !== 'ollama';
+const apiCfg = () => state.settings.api[provider()];
+function hostOf(url) { try { return new URL(url).host; } catch { return 'external API'; } }
+const providerName = () => provider() === 'anthropic' ? 'Anthropic' : hostOf(apiCfg()?.baseUrl);
+const contextLimit = () => isExternal() ? Math.max(8000, +apiCfg().contextTokens || 100000) : NUM_CTX - RESERVE_TOKENS;
+function updateBadge() {
+  const b = $('ext-badge');
+  b.hidden = !isExternal();
+  if (isExternal()) {
+    const n = redactRules().length;
+    b.textContent = `via ${providerName()} · ${n ? 'names filtered' : 'no name filter'}`;
+    b.title = n ? `This conversation goes to ${providerName()}. The ${n} name${n > 1 ? 's' : ''} under Notes → Filtered names are replaced first.`
+      : `This conversation goes to ${providerName()} as you type it. Add names to replace under Notes → Filtered names.`;
+  }
+}
+
+// ---------------------------------------------------------------- name filter (external models only)
+function redactRules() {
+  return (state.settings.redact || '').split('\n')
+    .map(l => l.match(/^\s*(.+?)\s*=\s*(.+?)\s*$/)).filter(Boolean)
+    .map(([, from, to]) => ({ to, re: new RegExp(`(?<![\\p{L}\\p{N}])${from.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\p{L}\\p{N}])`, 'giu') }));
+}
+function redact(text, rules) {
+  for (const r of rules) {
+    text = text.replace(r.re, (m, off, str) => {
+      const atStart = /(^|[.!?:\n])\s*["“'‘(]?\s*$/.test(str.slice(Math.max(0, off - 6), off));
+      return atStart ? r.to[0].toUpperCase() + r.to.slice(1) : r.to;
+    });
+  }
+  return text;
+}
+function privacyNote(rules) {
+  if (!rules.length) return '';
+  const words = [...new Set(rules.map(r => `"${r.to}"`))].join(', ');
+  return `\n\n# Privacy\nBefore this conversation reached you, real names were replaced with role words: ${words}. Treat each word as that person, refer to them the same way (for example "your wife"), and never ask for or guess their real names.`;
+}
+
+const openSession = () => { const s = state.sessions.at(-1); return s && !s.ended ? s : null; };
+const endedSessions = () => state.sessions.filter(s => s.ended);
+
+function render() {
+  chat.innerHTML = '';
+  const s = openSession();
+  endBtn.disabled = !s || busy;
+  if (!s) {
+    $('session-label').textContent = '';
+    const done = endedSessions(), last = done.at(-1);
+    const div = document.createElement('div');
+    div.className = 'idle';
+    div.innerHTML = last
+      ? `<h2>Session ${last.n + 1}</h2>Last session: ${escapeHtml(fmtDate(last.started))}, ${escapeHtml(ago(last.ended))}.<br>Clasp rereads your file before you start.<br><button class="primary" id="start-btn">Start session</button>`
+      : `<h2>First session</h2>Take your time. ${isExternal() ? `Your sessions are stored encrypted on this computer. What you say goes to ${escapeHtml(providerName())} to get replies${redactRules().length ? ', with the names you listed replaced' : ''}.` : 'Nothing leaves this computer, and everything is encrypted with your password.'}<br><button class="primary" id="start-btn">Start</button>`;
+    const lastEntry = entries().at(-1);
+    div.insertAdjacentHTML('beforeend', `<br><button id="write-btn2">Write in your journal</button>${lastEntry ? `<div class="hint" style="margin-top:12px">Last journal entry: ${escapeHtml(fmtDate(lastEntry.at))}${state.draft ? ' · a draft is waiting' : ''}</div>` : state.draft ? '<div class="hint" style="margin-top:12px">A draft is waiting</div>' : ''}`);
+    chat.appendChild(div);
+    $('write-btn2').onclick = openWrite;
+    $('start-btn').onclick = () => startSession();
+    setInput(false);
+    renderRecalled();
+    return;
+  }
+  $('session-label').textContent = `Session ${s.n} · ${fmtDate(s.started)}`;
+  if (s.prep) chat.appendChild(noteEl(prepLine(s)));
+  for (const line of entryLine(s)) chat.appendChild(noteEl(line));
+  const looks = [...(s.lookups || [])];
+  const showLooks = until => { while (looks.length && (until === undefined || looks[0].at <= until)) chat.appendChild(noteEl(`Clasp ${looks.shift().text}.`)); };
+  for (const m of s.messages) {
+    showLooks(m.ts);
+    if (m.role === 'user') appendMsg('user', m.content);
+    else renderAssistant(appendMsg('assistant'), m.content, '');
+  }
+  showLooks();
+  const lastTs = s.messages.at(-1)?.ts || s.started;
+  if (Date.now() - Date.parse(lastTs) > STALE_SESSION_MS) {
+    const n = document.createElement('div');
+    n.className = 'msg note';
+    n.innerHTML = `This session has been open since ${escapeHtml(fmtDate(s.started))}.<br><button id="cont-btn">Continue it</button><button id="end-start-btn">End it and start fresh</button>`;
+    chat.appendChild(n);
+    $('cont-btn').onclick = () => n.remove();
+    $('end-start-btn').onclick = async () => { n.remove(); if (await endSession()) startSession(); };
+  }
+  setInput(true);
+  renderRecalled();
+  chat.scrollTop = chat.scrollHeight;
+}
+
+function setInput(on) {
+  input.disabled = !on || busy || conflict;
+  $('mic').disabled = !on || conflict || $('mic').classList.contains('busy');
+  $('write-btn').disabled = busy;
+  sendBtn.disabled = !on || conflict;
+  sendBtn.textContent = busy ? 'Stop' : 'Send';
+  endBtn.disabled = !openSession() || busy;
+  if (on && !busy) input.focus();
+}
+function setBusy(v) { busy = v; setInput(!!openSession()); }
+
+async function startSession(entryId) {
+  const n = state.sessions.length ? state.sessions.at(-1).n + 1 : 1;
+  state.sessions.push({ n, started: new Date().toISOString(), ended: null, messages: [], note: '', ...(typeof entryId === 'string' ? { entriesIn: [entryId] } : {}) });
+  const s = state.sessions.at(-1);
+  render();
+  await prepareSession(s);
+  const about = s.entriesIn && entries().find(e => e.id === s.entriesIn[0]);
+  const hidden = about
+    ? `[The person has come in for session ${n} to talk about the journal entry they wrote on ${fmtDate(about.at)}; it is in front of you under "Journal entries brought into this session". Greet them briefly and start from it: say in a sentence or two what stands out to you, tentatively, and invite them to say more. Don't summarise it back at length.]`
+    : n === 1 && !s.prep
+    ? '[This is your first session with this person. You know nothing about them yet. Greet them in one or two warm sentences and invite them to start wherever they like.]'
+    : `[The person has just come in for session ${n}. Greet them in one or two sentences, the way you would at the start of a session. If your preparation gives you something natural to check in on, you may mention it briefly. Do not summarise your notes.]`;
+  await streamTurn(hidden, false);
+}
+
+// Before the person comes in, Clasp rereads the file once and writes a short private
+// preparation. One call per session (two or three if it rereads a session); every turn after
+// that only carries the short result, which stays the same all session so it caches well.
+async function prepareSession(s) {
+  const done = endedSessions();
+  if (!done.length && !entries().length) return;  // nothing to read yet
+  const el = noteEl('Clasp is reading your file before the session…');
+  chat.appendChild(el);
+  setBusy(true);
+  const looked = [];
+  const r = await runToolLoop([{ role: 'system', content: PREP_PROMPT + (toolless() ? MARKER_HELP : '') }, { role: 'user', content: prepMaterial(state.caseFile, done, [], entries()) }], false,
+    { onTool: x => { looked.push(x.note); el.textContent = `Clasp is reading your file before the session (${x.note})…`; } });
+  setBusy(false);
+  if (r.failed || r.aborted || !r.content) {
+    el.textContent = `Clasp could not prepare (${r.aborted ? 'stopped' : r.failed ? r.failed.message : 'empty reply'}), so starts from the notes.`;
+    return;
+  }
+  s.prep = r.content;
+  s.prepRead = { notes: done.filter(x => x.note).length, entries: entries().filter(e => !done.length || e.at > done.at(-1).ended).length, looked };
+  await save();
+  el.textContent = prepLine(s);
+}
+const prepLine = s => {
+  const p = s.prepRead || {}, extra = p.looked?.length ? p.looked : (p.reread || []).map(n => `read session ${n}`);
+  const read = p.notes === 0 && p.entries ? 'read your journal' : `reread your case file and notes${p.entries ? ', and your new journal entries' : ''}`;
+  return `Before this session Clasp ${read}${extra.length ? `, and ${extra.join('; ')}` : ''}.`;
+};
+
+async function sendMessage() {
+  if (busy) { abortCtl?.abort(); return; }
+  const text = input.value.trim(), s = openSession();
+  if (!text || !s) return;
+  input.value = ''; autoGrow();
+  s.messages.push({ role: 'user', content: text, ts: new Date().toISOString() });
+  appendMsg('user', text);
+  save();
+  await streamTurn(null, thinkChk.checked);
+}
+sendBtn.onclick = sendMessage;
+input.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); sendMessage(); } });
+input.addEventListener('input', autoGrow);
+function autoGrow() { input.style.height = 'auto'; input.style.height = Math.min(input.scrollHeight, 220) + 'px'; }
+
+// ---------------------------------------------------------------- talking
+// The microphone records in this page; server.py turns the recording into text with a local
+// Whisper model. The audio goes nowhere else and is not kept. The text lands in the message
+// box as you speak, so you can read and correct it before you send it.
+const micBtn = $('mic'), MIC_TITLE = 'Talk: click, speak, click again. Your speech becomes text on this computer.';
+let recorder = null;
+micBtn.title = MIC_TITLE;
+micBtn.hidden = $('write-mic').hidden = !(globalThis.navigator?.mediaDevices?.getUserMedia && globalThis.MediaRecorder);
+micBtn.title = $('write-mic').title = MIC_TITLE;
+// Records into `box`; `btn` shows the level ring and timer. One recording at a time.
+async function record(btn, box, done) {
+  if (recorder) return recorder.stop();
+  const timeEl = btn.querySelector('.mic-time');
+  let stream;
+  try { stream = await navigator.mediaDevices.getUserMedia({ audio: true }); }
+  catch { return showBanner('Clasp could not use the microphone. Allow it for this page (the icon in the address bar) and try again.'); }
+  const type = ['audio/webm;codecs=opus', 'audio/mp4', 'audio/ogg;codecs=opus'].find(t => MediaRecorder.isTypeSupported(t)) || '';
+  const chunks = [], rec = recorder = new MediaRecorder(stream, type ? { mimeType: type } : {});
+  const audio = () => new Blob(chunks, { type: rec.mimeType || type });
+  const limit = setTimeout(() => rec.state === 'recording' && rec.stop(), 5 * 60 * 1000);  // five minutes at most
+  // What you had typed stays; what you say is added after it, live and greyed until you stop.
+  const base = box.value, sep = base && !/\s$/.test(base) ? ' ' : '', placeholder = box.placeholder;
+  const show = (text, interim) => {
+    box.value = base + (text ? sep + text : '');
+    box.classList.toggle('interim', interim);
+    if (box === input) autoGrow();
+    box.scrollTop = box.scrollHeight;
+    box.dispatchEvent(new Event('input'));
+  };
+  box.readOnly = true;
+  box.placeholder = 'Listening… your words appear here as you speak.';
+  // A ring around the button follows your voice, and a timer runs, so you can see it hears you.
+  const ac = new AudioContext(), meter = ac.createAnalyser(), wave = new Uint8Array(512), t0 = Date.now();
+  meter.fftSize = 512;
+  ac.createMediaStreamSource(stream).connect(meter);
+  let frame;
+  const tick = () => {
+    meter.getByteTimeDomainData(wave);
+    let sum = 0;
+    for (const v of wave) sum += (v - 128) ** 2;
+    btn.style.setProperty('--level', Math.min(1, Math.sqrt(sum / wave.length) / 30).toFixed(2));
+    const sec = Math.floor((Date.now() - t0) / 1000);
+    timeEl.textContent = `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`;
+    frame = requestAnimationFrame(tick);
+  };
+  tick();
+  // Every couple of seconds the recording so far is turned into text, so the words appear as you talk.
+  let live = '', asking = false, asked = 0;
+  rec.ondataavailable = async e => {
+    if (e.data.size) chunks.push(e.data);
+    if (rec.state !== 'recording' || asking || Date.now() - asked < 2000) return;
+    asking = true;
+    asked = Date.now();
+    try { const t = await speechToText(audio()); if (recorder === rec) show(live = t, true); } catch {}
+    asking = false;
+  };
+  rec.onstop = async () => {
+    clearTimeout(limit);
+    cancelAnimationFrame(frame);
+    ac.close();
+    stream.getTracks().forEach(t => t.stop());
+    recorder = null;
+    btn.classList.replace('rec', 'busy');
+    btn.title = 'Finishing the last words…';
+    timeEl.textContent = '…';
+    try { show(await speechToText(audio()), false); }
+    catch (e) { show(live, false); showBanner(e.message); }
+    finally {
+      btn.classList.remove('busy');
+      btn.style.removeProperty('--level');
+      btn.title = MIC_TITLE;
+      timeEl.textContent = '';
+      box.readOnly = false;
+      box.placeholder = placeholder;
+      done();
+    }
+  };
+  rec.start(1000);  // a piece every second, for the live text
+  btn.classList.add('rec');
+  btn.title = 'Click to stop';
+};
+micBtn.onclick = () => record(micBtn, input, () => { setInput(!!openSession()); input.focus(); });
+
+async function speechToText(blob) {
+  if (!blob.size) return '';
+  const res = await fetch('/api/transcribe', { method: 'POST', body: blob,
+    headers: { 'Content-Type': blob.type || 'application/octet-stream', 'X-Couch': '1', 'X-Couch-Token': TOKEN } });
+  const j = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(j.error || `Your speech could not be turned into text (the Clasp server answered ${res.status}).`);
+  return j.text || '';
+}
+// ---------------------------------------------------------------- context
+// Chinese, Japanese and Korean characters cost about a token or more each.
+const CJK = /[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af\uf900-\ufaff]/g;
+const toks = s => { const c = (s.match(CJK) || []).length; return Math.ceil((s.length - c) / CHARS_PER_TOKEN + c * 1.5); };
+const cpt = s => s.length ? s.length / toks(s) : CHARS_PER_TOKEN;  // characters per token for this text
+const speaker = (m, who = 'Person') => m.role === 'user' ? who : 'Clasp';
+const transcript = (s, who) => s.messages.map(m => `${speaker(m, who)}: ${m.content}`).join('\n\n');
+
+// Past sessions the person brought back into the open one: given to Clasp verbatim.
+const recalledSessions = s => s ? (s.recalled || []).map(n => state.sessions.find(x => x.n === n && x.ended)).filter(Boolean).sort((a, b) => a.n - b.n) : [];
+const RECALL_HEAD = `\n\n# Earlier sessions, word for word\nBrought back into this session by the person or by your read_session, so you can work from what was actually said. You don't need to read these again.`;
+// The sessions share `room` characters. Shorter ones go first and keep everything; a session
+// longer than its share loses its middle, so how it began and how it ended both stay.
+function recallBlock(list, room) {
+  const texts = new Map(), trimmed = new Set();
+  let left = room;
+  [...list].sort((a, b) => transcript(a).length - transcript(b).length).forEach((x, i, all) => {
+    let tx = transcript(x);
+    const share = Math.floor(left / (all.length - i));
+    if (tx.length > share) {
+      trimmed.add(x.n);
+      if (share < 1500) tx = '[This session did not fit in the space available.]';
+      else { const head = Math.floor(share * 0.4); tx = tx.slice(0, head) + '\n\n[…middle of this session omitted for length…]\n\n' + tx.slice(tx.length - (share - head - 60)); }
+    }
+    left -= tx.length;
+    texts.set(x.n, tx);
+  });
+  const text = list.length ? RECALL_HEAD + list.map(x => `\n\n## Session ${x.n}, ${fmtDate(x.started)}\n${texts.get(x.n)}`).join('') : '';
+  return { text, trimmed };
+}
+
+// ---------------------------------------------------------------- search by meaning
+// Past sessions are cut into passages of a few turns, and each passage gets an embedding from
+// a local Ollama model, so "my dad" also finds "father". It all stays on this computer: the
+// embeddings are made by Ollama and kept inside the encrypted vault, about 1 KB per passage.
+// Passages are embedded with the name filter applied, so a search in role words ("partner")
+// and one in real names find the same places. Without Ollama, search falls back to words.
+const EMBED_MODEL = 'nomic-embed-text';
+const PASSAGE_CHARS = 900;
+// Groups a session's turns into passages of about PASSAGE_CHARS; a very long turn is split.
+function passages(s) {
+  const out = [];
+  let cur = null;
+  const flush = () => { if (cur) out.push(cur); cur = null; };
+  s.messages.forEach((m, i) => {
+    const line = `${speaker(m)}: ${m.content}`;
+    if (line.length > PASSAGE_CHARS) {
+      flush();
+      for (let at = 0; at < line.length; at += PASSAGE_CHARS - 150) out.push({ a: i, b: i, from: at, text: line.slice(at, at + PASSAGE_CHARS) });
+      return;
+    }
+    if (cur && cur.text.length + line.length > PASSAGE_CHARS) flush();
+    cur = cur ? { ...cur, b: i, text: cur.text + '\n' + line } : { a: i, b: i, text: line };
+  });
+  flush();
+  return out;
+}
+// Vectors are normalised and stored as 8-bit integers: a quarter of the size, same ranking.
+function packVec(v) {
+  const n = Math.hypot(...v) || 1, q = new Int8Array(v.length);
+  v.forEach((x, i) => { q[i] = Math.max(-127, Math.min(127, Math.round(x / n * 127))); });
+  return b64(new Uint8Array(q.buffer));
+}
+const unpackVec = s => new Int8Array(unb64(s).buffer);
+function cosine(a, b) {
+  let d = 0, na = 0, nb = 0;
+  for (let i = 0; i < a.length; i++) { d += a[i] * b[i]; na += a[i] * a[i]; nb += b[i] * b[i]; }
+  return d / (Math.sqrt(na * nb) || 1);
+}
+const rulesKey = rules => { let h = 5381; for (const c of JSON.stringify(rules)) h = (h * 33 + c.charCodeAt(0)) | 0; return String(h >>> 0); };
+let embed = async texts => {  // replaced in the tests
+  const res = await fetch(`${OLLAMA}/api/embed`, { method: 'POST', body: JSON.stringify({ model: EMBED_MODEL, input: texts }) });
+  if (!res.ok) throw new Error(`Ollama embed answered ${res.status}`);
+  return (await res.json()).embeddings;
+};
+// Adds missing sessions to the index (and redoes all of it when the name filter changed).
+// Runs in the background after unlocking and after each session; quietly stops without Ollama.
+let indexing = null, indexAgain = false;
+function indexSessions() {
+  if (indexing) { indexAgain = true; return indexing; }  // a session that ended meanwhile is done next
+  indexing = (async () => { do { indexAgain = false; await indexOnce(); } while (indexAgain); })().finally(() => { indexing = null; });
+  return indexing;
+}
+async function indexOnce() {
+  try {
+    const rules = redactRules(), key = rulesKey(rules);
+    if (state.index?.model !== EMBED_MODEL || state.index?.rules !== key) state.index = { model: EMBED_MODEL, rules: key, sessions: {} };
+    let changed = false;
+    for (const s of [...endedSessions(), ...entries().map(entryDoc)]) {
+      if (state.index.sessions[s.n]) continue;
+      const ps = passages(s);
+      const vecs = [];
+      for (let i = 0; i < ps.length; i += 16) vecs.push(...await embed(ps.slice(i, i + 16).map(p => 'search_document: ' + redact(p.text, rules))));
+      state.index.sessions[s.n] = ps.map((p, i) => ({ a: p.a, b: p.b, ...(p.from !== undefined ? { from: p.from } : {}), v: packVec(vecs[i]) }));
+      changed = true;
+    }
+    if (changed) await save();
+  } catch {}  // no Ollama, or no embedding model: search by words only
+}
+// The passages closest in meaning to the query, best first, at most `max`.
+function nearest(index, qv, done, max = 6) {
+  const hits = [];
+  for (const s of done) for (const c of index?.sessions?.[s.n] || []) hits.push({ s, c, score: cosine(qv, unpackVec(c.v)) });
+  hits.sort((x, y) => y.score - x.score);
+  if (!hits.length || hits[0].score < 0.5) return [];
+  return hits.filter(h => h.score >= hits[0].score - 0.08).slice(0, max);  // close to the best only
+}
+// The text of one indexed passage, rebuilt from the session (the vault stores no second copy).
+function passageText(s, c) {
+  if (c.from !== undefined) { const m = s.messages[c.a]; return `${speaker(m)}: ${m.content}`.slice(c.from, c.from + PASSAGE_CHARS); }
+  return s.messages.slice(c.a, c.b + 1).map(m => `${speaker(m)}: ${m.content}`).join('\n');
+}
+
+// ---------------------------------------------------------------- case file sections
+// The case file has fixed sections. After a session Clasp rewrites only the sections
+// that changed, so the file stays short and current; every earlier version is kept.
+const SECTION_ALIASES = { 'what the person wants': 'What they want' };  // older name
+const sectionName = h => { const t = h.trim().toLowerCase().replace(/[:.]+$/, ''); if (SECTION_ALIASES[t]) return SECTION_ALIASES[t]; return CASE_SECTIONS.find(n => n.toLowerCase() === t) || CASE_SECTIONS.find(n => t.startsWith(n.toLowerCase().split(' ')[0])) || null; };
+// "## Name" headings into {name: text}; text before the first heading, or under an unknown one, goes in `rest`.
+function parseSections(text) {
+  const out = {}, rest = [];
+  let cur = null;
+  for (const line of (text || '').split('\n')) {
+    const h = line.match(/^#{2,3}\s+(.+?)\s*$/);
+    if (h) { cur = sectionName(h[1]); if (!cur) rest.push(line); else out[cur] ??= ''; continue; }
+    if (cur) out[cur] += line + '\n'; else rest.push(line);
+  }
+  for (const k in out) out[k] = out[k].trim();
+  return { sections: out, rest: rest.join('\n').trim() };
+}
+const isSectioned = text => Object.keys(parseSections(text).sections).length >= 3;
+const joinSections = sections => CASE_SECTIONS.filter(n => sections[n]?.trim()).map(n => `## ${n}\n${sections[n].trim()}`).join('\n\n');
+// Applies Clasp's updates: the sections it rewrote replace the old ones, the rest stay.
+function applySectionUpdates(caseFile, updates) {
+  const now = parseSections(caseFile).sections, upd = parseSections(updates).sections;
+  for (const [n, t] of Object.entries(upd)) now[n] = /^\(?(nothing|none|empty)\)?\.?$/i.test(t) ? '' : t;
+  return { text: joinSections(now), changed: Object.keys(upd) };
+}
+
+// ---------------------------------------------------------------- journal
+// Entries you write on your own, without a conversation. Clasp does not answer them. It reads new
+// ones when it prepares a session, finds any of them when it searches, and talks about one when you
+// bring it into a session. A draft is kept in the vault while you write.
+const entries = () => state.entries || [];
+const entryDoc = e => ({ entry: e, n: 'e' + e.id, started: e.at, ended: e.at, note: '', messages: [{ role: 'user', content: e.text, ts: e.at }] });
+const docLabel = x => x.entry ? `your entry of ${fmtDate(x.started)}` : `session ${x.n}`;
+const writeBox = $('write'), writeText = $('write-text');
+let draftTimer = null;
+const keepDraft = () => { clearTimeout(draftTimer); state.draft = writeText.value.trim() ? { text: writeText.value, at: new Date().toISOString() } : null; return save(); };
+function openWrite() {
+  if (busy || !state) return;
+  writeText.value = state.draft?.text || '';
+  $('write-date').textContent = fmtDate(new Date().toISOString());
+  drawer.classList.remove('open');
+  writeBox.hidden = false;
+  writeText.focus();
+}
+function closeWrite() {
+  if (writeBox.hidden) return;
+  if (recorder) recorder.stop();
+  keepDraft();
+  writeBox.hidden = true;
+  render();
+}
+writeText.addEventListener('input', () => { clearTimeout(draftTimer); draftTimer = setTimeout(keepDraft, 1500); });
+$('write-close').onclick = closeWrite;
+$('write-btn').onclick = openWrite;
+$('write-save').onclick = async () => {
+  const text = writeText.value.trim();
+  if (!text) return closeWrite();
+  clearTimeout(draftTimer);
+  (state.entries ||= []).push({ id: Date.now().toString(36), at: new Date().toISOString(), text });
+  state.draft = null;
+  writeText.value = '';
+  await save();
+  writeBox.hidden = true;
+  render();
+  indexSessions();  // in the background: makes the entry searchable by meaning
+};
+$('write-mic').onclick = () => record($('write-mic'), writeText, () => writeText.focus());
+// Brings an entry into the open session, or starts one about it.
+async function talkAbout(id) {
+  const e = entries().find(x => x.id === id);
+  if (!e || busy) return;
+  drawer.classList.remove('open');
+  const s = openSession();
+  if (!s) return startSession(id);
+  s.entriesIn = [...new Set([...(s.entriesIn || []), id])];
+  await save();
+  render();
+  input.focus();
+}
+const entryLine = s => (s.entriesIn || []).map(id => entries().find(e => e.id === id)).filter(Boolean)
+  .map(e => `You brought in your journal entry of ${fmtDate(e.at)}.`);
+
+// ---------------------------------------------------------------- memory tools
+// Clasp reaches the stored sessions through three tools. They run here in the page,
+// on the decrypted vault; only their results go to the model, name-filtered like everything
+// else. A model without tool support uses a plain-text marker for the same look-ups.
+const MAX_TOOL_ROUNDS = 4;  // rounds of look-ups per reply
+const PREP_NOTES_TOKENS = 4000, PREP_TX_TOKENS = 4000;  // what the preparation reads at most, besides the case file
+const READ_TOKENS = 8000;  // the most one read_session returns
+const MEMORY_TOOLS = [
+  {
+    name: 'search_sessions',
+    description: 'Search the word-for-word transcripts of all past sessions and the person\'s own journal entries, by meaning as well as by the exact words, so "my dad" also finds "father". Returns the best-matching sessions with a few short passages from each. Use it when you do not know which session something was said in.',
+    parameters: { type: 'object', additionalProperties: false, required: ['query'],
+      properties: { query: { type: 'string', description: 'What to look for, in a few words, for example: weekend plan, or: how I felt about my new job' } } },
+  },
+  {
+    name: 'read_session',
+    description: 'Read one past session word for word: everything the person and you said. It also stays in front of you for the rest of this session. A very long session is shortened in the middle.',
+    parameters: { type: 'object', additionalProperties: false, required: ['session'],
+      properties: { session: { type: 'integer', description: 'The session number.' } } },
+  },
+  {
+    name: 'read_notes',
+    description: 'Read your own notes from one or more past sessions. Much shorter than the transcripts; use it to see what those sessions were about.',
+    parameters: { type: 'object', additionalProperties: false, required: ['sessions'],
+      properties: { sessions: { type: 'array', items: { type: 'integer' }, description: 'Session numbers.' } } },
+  },
+];
+const MARKER_HELP = `\n\nWith this model your look-ups work through plain text instead of tools. To look something up, reply with nothing but one line: [look up: "weekend plan"] to search every past session for those words, or [look up: session 3] to read a whole session. The result is then given to you and you continue.`;
+const LOOKUP_RE = /\[\s*look ?up:\s*(?:session\s*#?(\d+)|["“'‘](.{2,80}?)["”'’]|([^\]\n"“”]{2,80}?))\s*\]/i;
+const mayBeLookup = c => { const t = c.replace(/<think>[\s\S]*?(<\/think>|$)/, '').trimStart().toLowerCase(); return t.startsWith('[look') || (t.length > 0 && '[look up'.startsWith(t)); };
+// A reply that says it checked, searched or reread something. Models say this loosely, even
+// when the answer came from notes they already had; you hear it as a real look-up.
+const CLAIM_RE = /\b(?:i|i've|i'd|i have)\b[^.!?\n]{0,25}?\b(?:checked|looked (?:it |that |this )?up|looked back|looked through|went back (?:to|through|over)|searched|re-?read|read (?:back|through|over)|pulled up)\b|\bik\b[^.!?\n]{0,30}?\b(?:nagekeken|opgezocht|teruggelezen|nagelezen|doorzocht|teruggekeken)\b/i;
+const CLAIM_FIX = '[From Clasp, not from the person: your reply says you checked, searched or reread something, but you ran no look-up for this reply. Write the reply again. Either say plainly what your answer rests on (your notes, the case file, a transcript you already have, or a look-up listed under "Your look-ups in this session"), or look it up now.]';
+const markerCall = (m, id) => m[1] ? { id, name: 'read_session', input: { session: +m[1] } } : { id, name: 'search_sessions', input: { query: (m[2] || m[3]).trim() } };
+const gist = note => { const w = (note || '').replace(/\s+/g, ' ').trim().split(' '); return w.length > 30 ? w.slice(0, 30).join(' ') + '…' : w.join(' ') || '(no note)'; };
+const nums = a => a.length > 1 ? `${a.slice(0, -1).join(', ')} and ${a.at(-1)}` : String(a[0]);
+// Past sessions that contain every word of the query, most mentions first; an exact phrase ranks highest.
+// For an external model the query uses the filtered names, so the transcripts are filtered the same way.
+function searchSessions(sessions, query, rules) {
+  const q = query.toLowerCase().trim(), words = q.match(/[\p{L}\p{N}']+/gu) || [];
+  if (!words.length) return [];
+  return sessions.map(x => {
+    const t = (rules.length ? redact(transcript(x), rules) : transcript(x)).toLowerCase();
+    const hits = words.every(w => t.includes(w)) ? words.reduce((a, w) => a + t.split(w).length - 1, 0) + 1000 * (t.split(q).length - 1) : 0;
+    return { x, hits };
+  }).filter(r => r.hits).sort((a, b) => b.hits - a.hits || b.x.started.localeCompare(a.x.started)).map(r => r.x);  // ties: newest first
+}
+// A few short excerpts around the matches, so a search costs little: the exact phrase first, then single words.
+function excerpts(text, query, max = 3, width = 220) {
+  const low = text.toLowerCase(), q = query.toLowerCase().trim(), at = [];
+  const add = needle => { for (let i = low.indexOf(needle); i >= 0 && at.length < max; i = low.indexOf(needle, i + needle.length)) if (!at.some(a => Math.abs(a - i) < width)) at.push(i); };
+  add(q);
+  for (const w of q.match(/[\p{L}\p{N}']+/gu) || []) add(w);
+  return at.sort((a, b) => a - b).map(i => {
+    const from = Math.max(0, i - width), to = Math.min(text.length, i + width);
+    return (from ? '…' : '') + text.slice(from, to).replace(/\s+/g, ' ').trim() + (to < text.length ? '…' : '');
+  });
+}
+// Runs one look-up. Returns the result for the model and a line for the person. With an open
+// session, read_session keeps that transcript in front of Clasp, and every look-up is
+// logged: Clasp is told exactly what it looked up, and the person sees it in the chat.
+async function runMemoryTool(name, input, { s = null, done, rules }) {
+  const tx = x => rules.length ? redact(transcript(x), rules) : transcript(x);
+  const range = done.length ? `Past sessions are numbered ${done[0].n} to ${done.at(-1).n}.` : 'There are no past sessions yet.';
+  let result, note, error = false;
+  if (name === 'search_sessions') {
+    const q = String(input?.query ?? '').trim().slice(0, 200);
+    // Exact words first, then the passages closest in meaning; five sessions at most.
+    const docs = [...done, ...entries().map(entryDoc)];
+    const byWords = q ? searchSessions(docs, q, rules).slice(0, 5) : [];
+    let byMeaning = [];
+    if (q && docs.some(x => state.index?.sessions?.[x.n])) {
+      try { byMeaning = nearest(state.index, (await embed(['search_query: ' + redact(q, redactRules())]))[0], docs); } catch {}
+    }
+    const found = [...byWords];
+    for (const h of byMeaning) if (!found.includes(h.s) && found.length < 5) found.push(h.s);
+    const show = x => {
+      if (byWords.includes(x)) return excerpts(tx(x), q);
+      return byMeaning.filter(h => h.s === x).slice(0, 2).map(h => clip(rules.length ? redact(passageText(x, h.c), rules) : passageText(x, h.c), 600).replace(/\s+/g, ' '));
+    };
+    const inSessions = found.filter(x => !x.entry), inEntries = found.filter(x => x.entry);
+    note = `searched past sessions${entries().length ? ' and entries' : ''} for "${q}": ${!found.length ? 'nothing found'
+      : [inSessions.length && `found in session ${nums(inSessions.map(x => x.n))}`, ...inEntries.map(docLabel)].filter(Boolean).join(', ')}`;
+    error = !q;
+    result = !q ? 'Give the words to search for.' : found.length
+      ? found.map(x => `## ${x.entry ? 'Journal entry' : `Session ${x.n}`}, ${fmtDate(x.started)}${byWords.includes(x) ? '' : ' (close in meaning; check that it is what you mean)'}\n${show(x).join('\n')}`).join('\n\n') + '\n\nThese are passages. read_session gives a whole session.'
+      : `Nothing in the past sessions${entries().length ? ' or journal entries' : ''} matches "${q}", by words or by meaning. ${range}`;
+  } else if (name === 'read_session') {
+    const n = parseInt(input?.session, 10), x = done.find(y => y.n === n);
+    if (!x) { result = `There is no finished session ${input?.session}. ${range}`; note = `looked for session ${input?.session}, which does not exist`; error = true; }
+    else {
+      result = `Session ${x.n}, ${fmtDate(x.started)}, word for word ("Person" is the person you talk with, "Clasp" is you):\n\n${clip(tx(x), Math.floor(READ_TOKENS * CHARS_PER_TOKEN))}`;
+      note = `read session ${x.n}`;
+      if (s) s.recalled = [...new Set([...(s.recalled || []), x.n])].sort((a, b) => a - b);
+    }
+  } else if (name === 'read_notes') {
+    const want = [...new Set((Array.isArray(input?.sessions) ? input.sessions : [input?.sessions]).map(v => parseInt(v, 10)))].slice(0, 12);
+    const found = want.map(n => done.find(y => y.n === n)).filter(Boolean);
+    error = !found.length;
+    result = found.length ? found.map(x => `## Session ${x.n}, ${fmtDate(x.started)}\n${(rules.length ? redact(x.note || '', rules) : x.note) || '(no note)'}`).join('\n\n') : `None of those sessions exist. ${range}`;
+    note = found.length ? `read its notes from session ${nums(found.map(x => x.n))}` : 'looked for notes that do not exist';
+  } else { result = `There is no tool called ${name}.`; note = 'tried a look-up that does not exist'; error = true; }
+  if (s) (s.lookups ||= []).push({ at: new Date().toISOString(), text: note });
+  return { result, note, error };
+}
+// What Clasp reads before a session: the case file, the newest notes that fit,
+// the last transcript, and sessions it chose to reread. Long transcripts lose their middle.
+const clip = (t, max) => t.length <= max ? t : t.slice(0, Math.floor(max * 0.4)) + '\n\n[…middle omitted for length…]\n\n' + t.slice(t.length - Math.floor(max * 0.6));
+function prepMaterial(caseFile, done, reread, journal = []) {
+  const last = done.at(-1), notes = [];
+  let room = PREP_NOTES_TOKENS;
+  for (const x of [...done].reverse()) {
+    if (!x.note) continue;
+    const t = `## Session ${x.n}, ${fmtDate(x.started)}\n${x.note}`;
+    if (toks(t) > room) break;
+    room -= toks(t);
+    notes.unshift(t);
+  }
+  const older = done.filter(x => x.note).length - notes.length;
+  const txChars = Math.floor(PREP_TX_TOKENS * CHARS_PER_TOKEN);
+  return `# Case file\n${caseFile || '(empty)'}\n\n# Your notes${older ? ` (the ${older} oldest are left out; their sessions are in the case file)` : ''}\n${notes.join('\n\n') || (done.length ? '(none)' : '(none: this will be your first session with them)')}` +
+    (last ? `\n\n# Transcript of the last session (session ${last.n}, ${fmtDate(last.started)})\n${clip(transcript(last), txChars)}` : '') +
+    reread.filter(x => x !== last).map(x => `\n\n# Session ${x.n}, ${fmtDate(x.started)}, reread\n${clip(transcript(x), Math.floor(txChars * 0.75))}`).join('') +
+    newEntries(journal, last);
+}
+// Journal entries written since the last session (all of them before the first), newest kept when long.
+const PREP_ENTRY_TOKENS = 3000;
+function newEntries(journal, last) {
+  const fresh = journal.filter(e => !last || e.at > last.ended), kept = [];
+  let room = PREP_ENTRY_TOKENS;
+  for (const e of [...fresh].reverse()) {
+    const t = `## Entry of ${fmtDate(e.at)}\n${e.text}`;
+    if (toks(t) > room) { if (!kept.length) kept.unshift(clip(t, Math.floor(room * CHARS_PER_TOKEN))); break; }
+    room -= toks(t);
+    kept.unshift(t);
+  }
+  const left = fresh.length - kept.length;
+  return kept.length ? `\n\n# Journal entries since ${last ? 'the last session' : 'they started'} (written by the person, on their own)${left ? ` (the ${left} oldest are left out)` : ''}\n${kept.join('\n\n')}` : '';
+}
+
+let caseFileTrimmed = false, recallTrimmed = new Set();
+// Models found to have no tool support (an Ollama model, or a provider that refused tools)
+// get the plain-text look-up marker instead. Remembered per model in the vault.
+const toolless = () => !!state.settings.toolless?.[modelSel.value];
+const setToolless = () => { (state.settings.toolless ||= {})[modelSel.value] = true; save(); };
+const fmtTime = iso => new Date(iso).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
+
+// The system prompt runs from what stays the same all session to what changes during it,
+// so a provider's prompt cache can keep most of it from one turn to the next.
+function buildMessages(s, hidden) {
+  const done = endedSessions(), last = done.at(-1);
+  const limit = contextLimit();
+  const crisis = (state.settings.crisisInfo || '').trim();
+  let sys = CLASP_PROMPT + (toolless() ? MARKER_HELP : '') + (crisis
+    ? `\n\nCrisis contacts where the person lives (give exactly these when there is risk): ${crisis}`
+    : `\n\nCrisis contacts: you have not been told where the person lives. When there is risk, ask which country they are in if you don't know, and give the crisis line and the emergency number for that country.`);
+  // A case file that outgrew the model must not push out the instructions above.
+  let cf = state.caseFile;
+  const cfMax = Math.floor(limit * 0.5 * cpt(cf));
+  caseFileTrimmed = cf.length > cfMax;
+  if (caseFileTrimmed) cf = cf.slice(0, Math.floor(cfMax * 0.25)) + '\n\n[…middle of the case file omitted for length…]\n\n' + cf.slice(cf.length - Math.floor(cfMax * 0.75));
+  if (cf) sys += `\n\n# Your case file on this person (private, written by you)\n${cf}`;
+  if (s.prep) sys += `\n\n# Your preparation for this session (private, written before the person came in)\n${s.prep}`;
+  const recent = done.filter(x => x.note).slice(-RECENT_NOTES);
+  if (recent.length) sys += '\n\n# Your notes from the most recent sessions\n' + recent.map(x => `## Session ${x.n}, ${fmtDate(x.started)}\n${x.note}`).join('\n\n');
+  if (done.length) sys += '\n\n# Every past session, in one line\n' + done.map(x => `- Session ${x.n}, ${fmtDate(x.started)}: ${gist(x.note)}`).join('\n');
+  if (entries().length) sys += `\n\n# Journal\nThe person has written ${entries().length} journal ${entries().length === 1 ? 'entry' : 'entries'} on their own, the latest on ${fmtDate(entries().at(-1).at)}. You have not answered them; search_sessions searches them too.`;
+  const looks = (s.lookups || []).map(l => `- ${fmtTime(l.at)}: you ${l.text}`);
+  const log = done.length ? '\n\n# Your look-ups in this session\n' + (looks.length
+    ? looks.join('\n') + '\nThat is all of them. Anything not listed here, you have not looked up in this session.'
+    : 'None so far. You have not looked anything up in this session.') : '';
+  const now = `\n\n# Now\nToday is ${fmtDate(new Date().toISOString())}. This is session ${s.n}` +
+    (last ? `; the previous one was ${ago(last.ended)}.` : ', your first with this person.');
+
+  let conv = s.messages.map(m => ({ role: m.role, content: m.content }));
+  if (hidden) conv.push({ role: 'user', content: hidden });
+  const convToks = () => conv.reduce((a, m) => a + toks(m.content) + 4, 0);
+  // Drop the oldest turns of a very long session first, keeping the newest.
+  let dropped = false;
+  while (conv.length > 2 && toks(sys + log + now) + convToks() > limit) { conv.shift(); dropped = true; }
+  // Sessions brought back (by the person, or by Clasp's read_session) get the room
+  // left first; the previous session's transcript gets what remains after them.
+  const recalled = recalledSessions(s).filter(x => x !== last);
+  recallTrimmed = new Set();
+  let rec = '';
+  if (recalled.length) {
+    const all = recalled.map(transcript).join('');
+    const headRoom = recalled.reduce((a, x) => a + 60 + fmtDate(x.started).length, RECALL_HEAD.length);
+    const r = recallBlock(recalled, Math.max(0, Math.floor((limit - toks(sys + log + now) - convToks() - 200) * cpt(all)) - headRoom));
+    rec = r.text;
+    recallTrimmed = r.trimmed;
+  }
+  let prev = '';
+  if (last) {
+    let tx = transcript(last);
+    const room = Math.floor((limit - toks(sys + rec + log + now) - convToks()) * cpt(tx)) - 200;
+    if (room > 2000) {
+      if (tx.length > room) tx = '[…earlier part omitted]\n\n' + tx.slice(tx.length - room);
+      prev = `\n\n# Transcript of the previous session (session ${last.n}, ${fmtDate(last.started)})\n${tx}`;
+    }
+  }
+  if (conv[0]?.role === 'assistant') conv.unshift({ role: 'user', content: dropped ? '[Earlier part of this session omitted for length.]' : `[Session ${s.n} begins.]` });
+  const brought = (s.entriesIn || []).map(id => entries().find(e => e.id === id)).filter(Boolean);
+  const ent = brought.length ? '\n\n# Journal entries brought into this session (written by the person, on their own)\n' +
+    brought.map(e => `## Entry of ${fmtDate(e.at)}\n${clip(e.text, 12000)}`).join('\n\n') : '';
+  return [{ role: 'system', content: sys + prev + rec + ent + log + now }, ...conv];
+}
+
+// ---------------------------------------------------------------- model calls
+// The conversation is kept in one neutral form: {role, content} turns, plus, during a reply
+// that uses tools, {role: 'assistant', content, toolCalls, native} and {role: 'tool', results}.
+// This turns it into what each provider expects. Text going out is name-filtered; the
+// assistant's own Anthropic blocks go back unchanged, as the API requires.
+function toProvider(msgs, kind, rules) {
+  const R = t => rules.length ? redact(t, rules) : t;
+  const out = [];
+  for (const m of msgs.slice(1)) {
+    if (m.role === 'tool') {
+      if (kind === 'anthropic') out.push({ role: 'user', content: m.results.map(r => ({ type: 'tool_result', tool_use_id: r.id, content: R(r.content), ...(r.error ? { is_error: true } : {}) })) });
+      else for (const r of m.results) out.push(kind === 'openai' ? { role: 'tool', tool_call_id: r.id, content: R(r.content) } : { role: 'tool', tool_name: r.name, content: R(r.content) });
+    } else if (m.role === 'assistant' && m.toolCalls?.length) {
+      if (kind === 'anthropic') out.push({ role: 'assistant', content: m.native });
+      else if (kind === 'openai') out.push({ role: 'assistant', content: m.content || null, tool_calls: m.toolCalls.map(c => ({ id: c.id, type: 'function', function: { name: c.name, arguments: JSON.stringify(c.input) } })) });
+      else out.push({ role: 'assistant', content: m.content || '', tool_calls: m.toolCalls.map(c => ({ function: { name: c.name, arguments: c.input } })) });
+    } else out.push({ role: m.role, content: R(m.content) });
+  }
+  return out;
+}
+
+// Streams one model call: {thinking, content} deltas to onDelta. Resolves to the tool calls
+// the model made, if any, with the provider's own record of that turn.
+async function chatStream(msgs, think, onDelta, tools = null) {
+  abortCtl = new AbortController();
+  let url, headers = { 'Content-Type': 'application/json' }, body;
+  if (isExternal()) {
+    // The only path that leaves this computer: every text is name-filtered here first.
+    const rules = redactRules(), c = apiCfg();
+    url = '/api/chat';
+    headers['X-Couch'] = '1';
+    headers['X-Couch-Token'] = TOKEN;
+    body = {
+      provider: provider(), model: c.model, key: c.key || '', baseUrl: c.baseUrl || '',
+      system: redact(msgs[0].content, rules) + privacyNote(rules),
+      messages: toProvider(msgs, provider(), rules),
+      effort: think ? 'high' : 'low',
+      showThinking: think,
+    };
+    if (tools) body.tools = tools;
+  } else {
+    url = `${OLLAMA}/api/chat`;
+    body = { model: modelSel.value.replace(/^ollama:/, ''), messages: [{ role: 'system', content: msgs[0].content }, ...toProvider(msgs, 'ollama', [])], stream: true, think, options: { num_ctx: NUM_CTX } };
+    if (tools) body.tools = tools.map(t => ({ type: 'function', function: t }));
+  }
+  const out = { toolCalls: [], native: null, noTools: false };
+  const post = () => fetch(url, { method: 'POST', signal: abortCtl.signal, headers, body: JSON.stringify(body) });
+  let res = await post();
+  let errText = res.ok ? '' : await res.text();
+  // A local model without thinking or without tools: retry without what it lacks.
+  for (let i = 0; i < 2 && !res.ok && !isExternal(); i++) {
+    if (/does not support thinking/i.test(errText) && 'think' in body) delete body.think;
+    else if (/does not support tools/i.test(errText) && body.tools) { delete body.tools; out.noTools = true; }
+    else break;
+    res = await post();
+    errText = res.ok ? '' : await res.text();
+  }
+  if (!res.ok) {
+    let msg = errText;
+    try { msg = JSON.parse(errText).error || msg; } catch {}
+    throw new Error(msg || `${isExternal() ? 'Clasp server' : 'Ollama'} answered ${res.status}`);
+  }
+  const reader = res.body.getReader(), td = new TextDecoder();
+  let buf = '';
+  const handle = line => {
+    const j = JSON.parse(line);
+    if (j.error) throw new Error(j.error);
+    if (j.no_tools) out.noTools = true;
+    if (j.tool_calls) out.toolCalls.push(...j.tool_calls);  // from server.py, at the end of the turn
+    if (j.native) out.native = j.native;
+    for (const c of j.message?.tool_calls || []) {  // from Ollama
+      let a = c.function?.arguments;
+      if (typeof a === 'string') { try { a = JSON.parse(a); } catch { a = {}; } }
+      out.toolCalls.push({ id: `call_${out.toolCalls.length}`, name: c.function?.name || '', input: a && typeof a === 'object' ? a : {} });
+    }
+    onDelta(j.message?.thinking || '', j.message?.content || '');
+  };
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    buf += td.decode(value, { stream: true });
+    let i;
+    while ((i = buf.indexOf('\n')) >= 0) { const line = buf.slice(0, i).trim(); buf = buf.slice(i + 1); if (line) handle(line); }
+  }
+  if (buf.trim()) handle(buf.trim());
+  return out;
+}
+
+// One reply, which may look things up first. msgs is the neutral conversation; each round of
+// look-ups is appended to it, so the model sees exactly what it asked for and what came back.
+async function runToolLoop(msgs, think, { s = null, onDelta = () => {}, onTool = () => {} } = {}) {
+  const done = endedSessions(), rules = isExternal() ? redactRules() : [];
+  let marker = toolless(), looked = false, corrected = false;
+  for (let round = 0; ; round++) {
+    let thinking = '', content = '', r;
+    try {
+      r = await chatStream(msgs, think, (t, c) => { thinking += t; content += c; onDelta(thinking, marker && mayBeLookup(content) ? '' : content); }, marker ? null : MEMORY_TOOLS);
+    } catch (e) {
+      content = content.replace(/<think>[\s\S]*?(<\/think>|$)/, '').trim();
+      return e.name === 'AbortError' ? { content, thinking, aborted: true } : { content, thinking, failed: e };
+    }
+    if (r.noTools && !marker) { setToolless(); marker = true; }
+    content = content.replace(/<think>[\s\S]*?(<\/think>|$)/, '').trim();
+    let calls = r.toolCalls;
+    if (marker) { const m = content.match(LOOKUP_RE); calls = m ? [markerCall(m, `look_${round}`)] : []; }
+    if (!calls.length) {
+      // In a session, a claimed look-up that did not happen is sent back once to be rewritten.
+      if (s && !looked && !corrected && CLAIM_RE.test(content)) {
+        corrected = true;
+        msgs.push({ role: 'assistant', content }, { role: 'user', content: CLAIM_FIX });
+        continue;
+      }
+      return { content, thinking };
+    }
+    looked = true;
+    if (round >= MAX_TOOL_ROUNDS) return { content: content.replace(LOOKUP_RE, '').trim(), thinking };
+    const lastRound = round + 1 >= MAX_TOOL_ROUNDS ? '\n\n(That was your last look-up for this reply. Answer now.)' : '';
+    const results = [];
+    for (const c of calls) {
+      const x = await runMemoryTool(c.name, c.input, { s, done, rules });
+      onTool(x);
+      results.push({ id: c.id, name: c.name, content: x.result + lastRound, error: x.error });
+    }
+    if (marker) msgs.push({ role: 'assistant', content }, { role: 'user', content: '[The result of your look-up, from the record. This is not from the person.]\n\n' + results.map(x => x.content).join('\n\n') });
+    else msgs.push({ role: 'assistant', content, toolCalls: calls, native: r.native }, { role: 'tool', results });
+  }
+}
+
+const noteEl = t => { const n = document.createElement('div'); n.className = 'msg note'; n.textContent = t; return n; };
+
+async function streamTurn(hidden, think) {
+  const s = openSession();
+  const el = appendMsg('assistant');
+  el.classList.add('streaming-cursor');
+  setBusy(true);
+  const msgs = buildMessages(s, hidden);  // built once: the prompt stays the same through the look-ups
+  if (caseFileTrimmed && !$('trim-note')) {
+    const n = noteEl('The case file has grown too long for this model, so part of it was left out. Open Notes and use Consolidate.');
+    n.id = 'trim-note';
+    chat.insertBefore(n, el);
+  }
+  const r = await runToolLoop(msgs, think, {
+    s,
+    onDelta: (t, c) => renderAssistant(el, c, t),
+    onTool: x => { chat.insertBefore(noteEl(`Clasp ${x.note}.`), el); el.innerHTML = ''; save(); renderRecalled(); },
+  });
+  el.classList.remove('streaming-cursor');
+  if (r.failed && !r.content) {
+    el.className = 'msg error';
+    el.textContent = `Clasp could not answer: ${r.failed.message}`;
+  } else if (r.content) {
+    s.messages.push({ role: 'assistant', content: r.content, ts: new Date().toISOString() });
+    renderAssistant(el, r.content, r.thinking);
+    save();
+  } else if (!r.aborted) {
+    el.className = 'msg error';
+    el.textContent = 'Clasp gave no answer. Try sending your message again.';
+  } else el.remove();
+  setBusy(false);
+  renderRecalled();
+}
+
+// Every change to the case file (a session's update, your edit, a restore, tidying up)
+// keeps the version before it.
+const CASE_HISTORY_MAX = 30;
+function setCaseFile(text, reason) {
+  if (text === state.caseFile) return;
+  if (state.caseFile && reason) {
+    (state.caseFileHistory ||= []).push({ ts: new Date().toISOString(), reason, text: state.caseFile });
+    if (state.caseFileHistory.length > CASE_HISTORY_MAX) state.caseFileHistory.shift();
+  }
+  state.caseFile = text;
+}
+
+async function endSession() {
+  const s = openSession();
+  if (!s || busy) return false;
+  if (!s.messages.some(m => m.role === 'user')) {  // nothing was said: no record needed
+    state.sessions.pop();
+    await save();
+    render();
+    return true;
+  }
+  const el = appendMsg('assistant');
+  el.classList.add('streaming-cursor');
+  setBusy(true);
+  let out = '', failed = null;
+  // A case file from before the sections is organised into them once, first.
+  if (state.caseFile && !isSectioned(state.caseFile)) {
+    el.innerHTML = '<div class="who">organising the case file into sections…</div>';
+    const r = await rewriteCaseFile();
+    if (r.failed || !isSectioned(r.out)) {
+      setBusy(false);
+      el.className = 'msg error';
+      el.textContent = `The case file could not be organised into sections (${r.failed ? r.failed.message : 'unexpected reply'}). The session is still open; try again.`;
+      return false;
+    }
+    setCaseFile(r.out, 'before it was organised into sections');
+    await save();
+  }
+  let tx = transcript(s);
+  const limitChars = Math.floor((contextLimit() - toks(NOTES_PROMPT) - toks(state.caseFile) - 200) * cpt(tx));
+  if (tx.length > limitChars) tx = '[…earlier part omitted]\n\n' + tx.slice(tx.length - limitChars);
+  const user = `Previous case file:\n${state.caseFile || '(none yet: this was the first session)'}\n\nTranscript of session ${s.n} (${fmtDate(s.started)}):\n\n${tx}\n\nWrite the SESSION NOTE and the CASE FILE UPDATES now.`;
+  try {
+    await chatStream([{ role: 'system', content: NOTES_PROMPT }, { role: 'user', content: user }], false,
+      (_, c) => { out += c; el.innerHTML = `<div class="who">writing case notes…</div><div class="thinking">${escapeHtml(out)}</div>`; chat.scrollTop = chat.scrollHeight; });
+  } catch (e) { failed = e.name === 'AbortError' ? new Error('stopped') : e; }
+  el.classList.remove('streaming-cursor');
+  setBusy(false);
+  out = out.replace(/<think>[\s\S]*?(<\/think>|$)/, '').trim();
+  if (failed || !out) {
+    el.className = 'msg error';
+    el.textContent = `Case notes were not written (${failed ? failed.message : 'empty reply'}). The session is still open; try again.`;
+    return false;
+  }
+  const m = out.match(/###\s*SESSION NOTE\s*([\s\S]*?)###\s*CASE FILE UPDATES?\s*([\s\S]*)/i);
+  if (m) {
+    s.note = m[1].trim();
+    const upd = m[2].trim();
+    if (upd && !/^nothing new\.?$/i.test(upd)) {
+      const r = applySectionUpdates(state.caseFile, upd);
+      if (r.changed.length) setCaseFile(r.text, `before session ${s.n} updated ${r.changed.join(', ')}`);
+    }
+  } else s.note = out;  // unexpected format: keep everything as the note, leave the case file as it was
+  s.ended = new Date().toISOString();
+  await save();
+  render();
+  indexSessions();  // in the background: makes this session searchable by meaning
+  return true;
+}
+endBtn.onclick = endSession;
+
+// One model call that rewrites the whole case file into its sections, compact and current.
+async function rewriteCaseFile() {
+  let out = '', failed = null;
+  try { await chatStream([{ role: 'system', content: CONSOLIDATE_PROMPT }, { role: 'user', content: state.caseFile }], false, (_, c) => { out += c; }); }
+  catch (e) { failed = e.name === 'AbortError' ? new Error('stopped') : e; }
+  return { out: out.replace(/<think>[\s\S]*?(<\/think>|$)/, '').trim(), failed };
+}
+
+// The Tidy up button. The version before it is kept.
+async function consolidateCaseFile() {
+  if (busy || !state.caseFile) return;
+  const msg = $('consolidate-msg');
+  $('consolidate').disabled = true;
+  msg.style.color = ''; msg.textContent = 'Tidying up…';
+  setBusy(true);
+  const { out, failed } = await rewriteCaseFile();
+  setBusy(false);
+  if (failed || !isSectioned(out)) {
+    $('consolidate').disabled = false;
+    msg.style.color = 'var(--error)';
+    msg.textContent = `Not tidied up (${failed ? failed.message : 'unexpected reply'}).`;
+    return;
+  }
+  setCaseFile(out, 'before tidying up');
+  await save();
+  renderDrawer();
+}
+const words = t => (t.trim().match(/\S+/g) || []).length;
+
+// ---------------------------------------------------------------- brought-back sessions
+const recallLabel = (open, n) => (open?.recalled || []).includes(n) ? 'Take out of this session' : 'Bring into this session';
+function setRecall(n, on) {
+  const s = openSession();
+  if (!s) return;
+  const r = new Set(s.recalled || []);
+  on ? r.add(n) : r.delete(n);
+  s.recalled = [...r].sort((a, b) => a - b);
+  save();
+  renderRecalled();
+}
+function renderRecalled() {
+  const el = $('recalled'), s = openSession(), list = recalledSessions(s);
+  el.hidden = !list.length;
+  if (!list.length) return void (el.innerHTML = '');
+  buildMessages(s, null);  // works out which ones are shortened at the current model's budget
+  el.innerHTML = '<span>Brought back:</span>' + list.map(x => `<span class="chip" title="${escapeHtml(fmtDate(x.started))}">Session ${x.n}${recallTrimmed.has(x.n) ? ' (shortened to fit)' : ''}<button data-unrecall="${x.n}" title="Take it out of this session" aria-label="Take session ${x.n} out of this session">×</button></span>`).join('');
+  for (const b of el.querySelectorAll('button[data-unrecall]')) {
+    b.onclick = () => { setRecall(+b.dataset.unrecall, false); if (drawer.classList.contains('open')) renderDrawer(); };
+  }
+}
+
+// ---------------------------------------------------------------- notes drawer
+notesBtn.onclick = () => { renderDrawer(); drawer.classList.add('open'); };
+$('drawer-close').onclick = () => drawer.classList.remove('open');
+addEventListener('keydown', e => { if (e.key === 'Escape') { drawer.classList.remove('open'); closeWrite(); } });
+
+function renderDrawer() {
+  const done = endedSessions().slice().reverse(), open = openSession();
+  drawerBody.innerHTML = `
+    <div><h3>Case file</h3>
+      ${!state.caseFile || isSectioned(state.caseFile)
+        ? CASE_SECTIONS.map(n => `<div class="cf-sec"><div class="cf-name">${escapeHtml(n)}</div><textarea rows="3" data-sec="${escapeHtml(n)}" placeholder="Nothing yet.">${escapeHtml(parseSections(state.caseFile).sections[n] || '')}</textarea></div>`).join('')
+        : `<textarea id="case-file" rows="12">${escapeHtml(state.caseFile)}</textarea><div class="hint">This case file is from before the sections. It is organised into them at the end of the next session, or now with the button below.</div>`}
+      <div class="hint">Clasp's running picture of you, read at the start of every session. After each session it rewrites only the sections that changed; every earlier version is kept below. You can correct any section.</div>
+      <div class="row"><button id="consolidate" ${state.caseFile ? '' : 'disabled'}>${!state.caseFile || isSectioned(state.caseFile) ? 'Tidy up' : 'Organise into sections'}</button>
+        <span class="hint" id="consolidate-msg" style="margin:0">${words(state.caseFile)} words</span></div>
+      ${(state.caseFileHistory || []).length ? `<details><summary>Earlier versions (${state.caseFileHistory.length})</summary>
+        ${state.caseFileHistory.map((h, i) => ({ h, i })).reverse().map(({ h, i }) => `<div class="sess"><div class="meta">${escapeHtml(fmtDate(h.ts))} <span>· ${escapeHtml(h.reason)}</span> <button data-restore="${i}">Restore</button></div>
+          <div class="tx">${escapeHtml(h.text)}</div></div>`).join('')}</details>` : ''}</div>
+    <div><h3>Sessions and journal</h3>${open?.prep ? `<details style="margin-bottom:10px"><summary>Clasp's preparation for this session</summary><div class="tx">${escapeHtml(open.prep)}</div></details>` : ''}${!done.length && !entries().length ? '<div class="hint">No finished sessions or journal entries yet.</div>'
+        : `<div class="hint" style="margin:0 0 10px">${open ? 'Bring into this session gives Clasp the whole transcript of that session, word for word, for the rest of this session.' : 'Start a session to bring a past one back into the conversation, word for word.'}</div>`}
+      ${[...done.map(s => ({ s, at: s.started })), ...entries().map(e => ({ e, at: e.at }))].sort((a, b) => b.at.localeCompare(a.at)).map(({ s, e }) => e
+        ? `<div class="sess"><div class="meta">Journal entry <span>· ${escapeHtml(fmtDate(e.at))} · ${words(e.text)} words</span><button data-talk="${e.id}">Talk about this</button></div>
+        <textarea rows="5" data-entry="${e.id}">${escapeHtml(e.text)}</textarea><div class="hint">You can edit it here. Empty it to delete the entry.</div></div>`
+        : `<div class="sess"><div class="meta">Session ${s.n} <span>· ${escapeHtml(fmtDate(s.started))} · ${s.messages.length} messages</span>${open ? `<button data-recall="${s.n}">${recallLabel(open, s.n)}</button>` : ''}</div>
+        <textarea rows="6" data-n="${s.n}">${escapeHtml(s.note || '')}</textarea>
+        ${s.prep ? `<details><summary>Clasp's preparation</summary><div class="tx">${escapeHtml(s.prep)}</div></details>` : ''}
+        <details><summary>Read the session</summary><div class="tx">${escapeHtml(transcript(s, 'You'))}</div></details></div>`).join('')}
+    </div>
+    <div><h3>Models and API keys</h3>
+      <div class="pw-form">
+        <div class="hint">Anthropic</div>
+        <input id="an-model" placeholder="Model id" value="${escapeHtml(state.settings.api.anthropic.model)}" autocomplete="off">
+        <input id="an-key" type="password" placeholder="API key (empty: ANTHROPIC_API_KEY in .env)" value="${escapeHtml(state.settings.api.anthropic.key)}" autocomplete="off">
+        <div class="hint" style="margin-top:8px">Any OpenAI-compatible API: OpenAI, OpenRouter, Mistral, Groq, DeepSeek, Gemini, LM Studio, vLLM…</div>
+        <input id="oa-url" placeholder="Base URL, e.g. https://api.openai.com/v1" value="${escapeHtml(state.settings.api.openai.baseUrl)}" autocomplete="off">
+        <input id="oa-model" placeholder="Model id (empty: not shown in the menu)" value="${escapeHtml(state.settings.api.openai.model)}" autocomplete="off">
+        <input id="oa-key" type="password" placeholder="API key (empty: OPENAI_API_KEY in .env)" value="${escapeHtml(state.settings.api.openai.key)}" autocomplete="off">
+        <input id="oa-ctx" type="number" min="8000" step="1000" placeholder="Context budget in tokens" value="${escapeHtml(String(state.settings.api.openai.contextTokens))}">
+      </div>
+      <div class="hint">Keys are stored inside your encrypted vault and sent only to the Clasp server on this computer, which passes them to the provider. Local Ollama models need no key.</div></div>
+    <div><h3>Crisis contacts</h3>
+      <textarea id="crisis" rows="2" placeholder="For example: 988 (call or text), or 911 in an emergency">${escapeHtml(state.settings.crisisInfo || '')}</textarea>
+      <div class="hint">The crisis line and emergency number where you live. Clasp gives you exactly these when it is worried about your safety. If this is empty, it asks which country you are in.</div></div>
+    <div><h3>Filtered names</h3>
+      <textarea id="redact" rows="4" placeholder="Alex = partner">${escapeHtml(state.settings.redact || '')}</textarea>
+      <div class="hint">One per line: <code>Name = replacement</code>. Applied to everything sent to an external model (your messages, the case file, notes, past transcripts), whole words, any capitalisation. Your vault keeps the real names. Not used for local models.</div></div>
+    <div><h3>Vault</h3>
+      <div class="hint">clasp.vault in your data folder (on macOS ~/Library/Application Support/Clasp; see the README), AES-256-GCM, key from your password (PBKDF2-SHA256, ${KDF_ITER.toLocaleString('en-GB')} rounds). The previous save and one copy per day (14 days) are kept beside it. Locks itself after ${IDLE_LOCK_MS / 60000} minutes without activity.</div>
+      <div class="pw-form" style="margin-top:10px">
+        <input type="password" id="pw-old" placeholder="Current password" autocomplete="current-password">
+        <input type="password" id="pw-new" placeholder="New password" autocomplete="new-password">
+        <input type="password" id="pw-new2" placeholder="Repeat new password" autocomplete="new-password">
+        <button id="pw-change">Change password</button>
+        <div id="pw-msg"></div>
+      </div></div>`;
+  if ($('case-file')) $('case-file').onchange = e => { setCaseFile(e.target.value.trim(), 'before your edit'); save(); renderDrawer(); };
+  for (const ta of drawerBody.querySelectorAll('textarea[data-sec]')) {
+    ta.onchange = () => {
+      const secs = parseSections(state.caseFile).sections;
+      secs[ta.dataset.sec] = ta.value.trim();
+      setCaseFile(joinSections(secs), `before your edit of ${ta.dataset.sec}`);
+      save(); renderDrawer();
+    };
+  }
+  for (const b of drawerBody.querySelectorAll('button[data-restore]')) {
+    b.onclick = () => { setCaseFile(state.caseFileHistory[+b.dataset.restore].text, 'before restoring an earlier version'); save(); renderDrawer(); };
+  }
+  $('redact').onchange = e => { state.settings.redact = e.target.value; updateBadge(); save(); };
+  $('crisis').onchange = e => { state.settings.crisisInfo = e.target.value.trim(); save(); };
+  $('consolidate').onclick = consolidateCaseFile;
+  const bind = (id, prov, field, num) => $(id).onchange = async e => {
+    const v = e.target.value.trim();
+    state.settings.api[prov][field] = num ? (+v || DEFAULT_API()[prov][field]) : v;
+    save(); await loadModels(); if (!busy) render();
+  };
+  bind('an-model', 'anthropic', 'model'); bind('an-key', 'anthropic', 'key');
+  bind('oa-url', 'openai', 'baseUrl'); bind('oa-model', 'openai', 'model'); bind('oa-key', 'openai', 'key'); bind('oa-ctx', 'openai', 'contextTokens', true);
+  for (const b of drawerBody.querySelectorAll('button[data-recall]')) {
+    b.onclick = () => { const n = +b.dataset.recall; setRecall(n, !(openSession()?.recalled || []).includes(n)); b.textContent = recallLabel(openSession(), n); };
+  }
+  for (const b of drawerBody.querySelectorAll('button[data-talk]')) b.onclick = () => talkAbout(b.dataset.talk);
+  for (const ta of drawerBody.querySelectorAll('textarea[data-entry]')) {
+    ta.onchange = () => {
+      const i = entries().findIndex(x => x.id === ta.dataset.entry), text = ta.value.trim();
+      if (i < 0) return;
+      if (text) Object.assign(state.entries[i], { text, edited: new Date().toISOString() });
+      else state.entries.splice(i, 1);
+      delete state.index?.sessions?.['e' + ta.dataset.entry];  // searched by meaning again, as it is now
+      save(); renderDrawer(); indexSessions();
+    };
+  }
+  for (const ta of drawerBody.querySelectorAll('textarea[data-n]')) {
+    ta.onchange = () => { const s = state.sessions.find(x => x.n === +ta.dataset.n); s.note = ta.value.trim(); save(); };
+  }
+  $('pw-change').onclick = changePassword;
+}
+
+async function changePassword() {
+  const msg = $('pw-msg'), oldPw = $('pw-old').value, n1 = $('pw-new').value, n2 = $('pw-new2').value;
+  msg.style.color = 'var(--error)';
+  if (n1.length < 8) return void (msg.textContent = 'Use at least 8 characters.');
+  if (n1 !== n2) return void (msg.textContent = 'The new passwords do not match.');
+  try { await decryptVault(vaultFile, await deriveKey(oldPw, unb64(vaultFile.salt), vaultFile.iter || KDF_ITER)); }
+  catch { return void (msg.textContent = 'Current password is wrong.'); }
+  const newSalt = crypto.getRandomValues(new Uint8Array(16)), newKey = await deriveKey(n1, newSalt, KDF_ITER);
+  let err = null;
+  // Queued behind any pending save, so no save can run half on the old key and half on the new.
+  saveChain = saveChain.then(async () => {
+    const old = [key, salt, kdfIter];
+    [key, salt, kdfIter] = [newKey, newSalt, KDF_ITER];
+    // The server deletes the backup and daily copies, which would still open with the old password.
+    try { await doSave(true); } catch (e) { [key, salt, kdfIter] = old; err = e; }
+  });
+  await saveChain;
+  if (err) return void (msg.textContent = `Not changed: ${err.message}`);
+  for (const id of ['pw-old', 'pw-new', 'pw-new2']) $(id).value = '';
+  msg.style.color = 'var(--ok)';
+  msg.textContent = 'Password changed.';
+}
+
+// ---------------------------------------------------------------- rendering
+function appendMsg(role, text) {
+  const div = document.createElement('div');
+  div.className = `msg ${role}`;
+  if (role === 'user') div.textContent = text;
+  chat.appendChild(div);
+  chat.scrollTop = chat.scrollHeight;
+  return div;
+}
+function renderAssistant(el, content, thinking) {
+  let html = '';
+  if (thinking) html += `<details class="thinking"><summary>${content ? 'thought' : 'thinking…'}</summary>${escapeHtml(thinking.trim())}</details>`;
+  html += formatMarkdown(content.replace(/<think>[\s\S]*?(<\/think>|$)/, '').trim());
+  el.innerHTML = html;
+  chat.scrollTop = chat.scrollHeight;
+}
+function showBanner(t) { const b = $('banner'); b.textContent = t; b.classList.add('show'); }
+function hideBanner() { $('banner').classList.remove('show'); }
+function fmtDate(iso) { return new Date(iso).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }); }
+function ago(iso) {
+  const d = Math.round((Date.now() - Date.parse(iso)) / 86400000);
+  if (d <= 0) return 'earlier today';
+  if (d === 1) return 'yesterday';
+  if (d < 14) return `${d} days ago`;
+  if (d < 60) return `${Math.round(d / 7)} weeks ago`;
+  return `${Math.round(d / 30)} months ago`;
+}
+
+function inlineMd(s) {
+  s = escapeHtml(s);
+  const codes = [];
+  s = s.replace(/`([^`]+)`/g, (_, c) => { codes.push(c); return '\x00' + (codes.length - 1) + '\x00'; });
+  s = s.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
+  s = s.replace(/(^|[^*\w])\*([^*\n]+)\*/g, '$1<em>$2</em>');
+  s = s.replace(/\[([^\]]+)\]\((https?:[^)\s]+)\)/g, '<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>');
+  return s.replace(/\x00(\d+)\x00/g, (_, i) => `<code>${codes[i]}</code>`);
+}
+function formatMarkdown(text) {
+  if (!text) return '';
+  const lines = text.split('\n');
+  let html = '', para = [], i = 0;
+  const flush = () => { if (para.length) { html += `<p>${para.map(inlineMd).join('<br>')}</p>`; para = []; } };
+  while (i < lines.length) {
+    const line = lines[i];
+    if (/^\s*```/.test(line)) {
+      flush(); const code = []; i++;
+      while (i < lines.length && !/^\s*```\s*$/.test(lines[i])) code.push(lines[i++]);
+      i++; html += `<pre><code>${escapeHtml(code.join('\n'))}</code></pre>`; continue;
+    }
+    if (/^\s*$/.test(line)) { flush(); i++; continue; }
+    const h = line.match(/^(#{1,4})\s+(.*)/);
+    if (h) { flush(); html += `<h4>${inlineMd(h[2])}</h4>`; i++; continue; }
+    if (/^\s*>/.test(line)) {
+      flush(); const q = [];
+      while (i < lines.length && /^\s*>/.test(lines[i])) q.push(lines[i++].replace(/^\s*> ?/, ''));
+      html += `<blockquote>${formatMarkdown(q.join('\n'))}</blockquote>`; continue;
+    }
+    if (/^\s*([-*+]|\d+\.)\s+/.test(line)) {
+      flush(); const ordered = /^\s*\d+\./.test(line);
+      html += ordered ? '<ol>' : '<ul>';
+      while (i < lines.length && /^\s*([-*+]|\d+\.)\s+/.test(lines[i])) html += `<li>${inlineMd(lines[i++].replace(/^\s*([-*+]|\d+\.)\s+/, ''))}</li>`;
+      html += ordered ? '</ol>' : '</ul>'; continue;
+    }
+    para.push(line); i++;
+  }
+  flush();
+  return html;
+}
+function escapeHtml(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
+</script>
+</body>
+</html>
