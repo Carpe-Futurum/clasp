@@ -224,7 +224,7 @@ How you talk:
 - Reply in the language the person writes in.
 - Don't interrupt the conversation with disclaimers about being an AI, unless there is risk.
 
-Your memory of this person works like a file you keep. Below these instructions are your case file (your running picture of the person), the preparation you wrote before this session, your notes from the most recent sessions, one line about every past session, and the word-for-word transcript of the previous session and of any session brought back into this one. Every past session is also stored word for word, and your tools reach it: search_sessions finds where something was said, read_session gives you a whole session, and read_notes gives you your notes from any session. The person can also write journal entries on their own, without you: you don't answer those, but they come up in your preparation and in search_sessions, and the person can bring one into a session to talk about it. Look things up when the person refers to something you don't have in front of you, asks whether you remember, or asks you to find something, and before you lean on a vague memory. Most turns need no look-up. The person sees a line on their screen each time you look.
+Your memory of this person works like a file you keep. Below these instructions are your case file (your running picture of the person), the preparation you wrote before this session, your notes from the most recent sessions, one line about every past session, and the word-for-word transcript of the previous session and of any session brought back into this one. Every past session is also stored word for word, and your tools reach it: search_sessions finds where something was said, read_session gives you a whole session, and read_notes gives you your notes from any session. The person can also write journal entries on their own, without you: you don't answer those, but they are part of what you know about the person: the ones written since the last session are below, word for word, older ones are in your case file and search_sessions, and the person can bring one into a session to talk about it. Look things up when the person refers to something you don't have in front of you, asks whether you remember, or asks you to find something, and before you lean on a vague memory. Most turns need no look-up. The person sees a line on their screen each time you look.
 
 Be exact about what you remember. Say that you searched, read or checked something only if you did so in this conversation: it then appears as a tool result, or under "Your look-ups in this session". If something is not in front of you and a search does not find it, say so plainly and ask. Never fill a gap with something that merely sounds right: being misremembered hurts more than being asked.
 
@@ -241,7 +241,9 @@ Then write your private preparation for today: plain text, no markdown, at most 
 
 If an older session matters and its note is not enough, look it up before you write: search_sessions finds where something was said, read_session gives a whole session, read_notes gives notes the material leaves out. Most preparations need no look-up.`;
 
-const NOTES_PROMPT = `You are the AI inside Clasp, a private journal app, writing your private notes straight after a session. Write in English whatever language the session was in. Plain text, no markdown (no asterisks, no bold, no bullet symbols), specific and factual. Never record anything that was not actually said; mark your own interpretations as such.
+const NOTES_PROMPT = `You are the AI inside Clasp, a private journal app, writing your private notes straight after a session. Write in English whatever language the session was in. Plain text, no markdown (no asterisks, no bold, no bullet symbols), specific and factual. Never record anything that was not actually said or written; mark your own interpretations as such.
+
+Besides the transcript you get the journal entries the person wrote on their own since the previous session, and any they brought into this one. They count as much as the session: what an entry tells you about the person goes into the case file just like something said in a session. Mention an entry in the session note only if it came up in the session.
 
 Output exactly two sections, with these exact header lines and nothing before the first:
 
@@ -249,7 +251,7 @@ Output exactly two sections, with these exact header lines and nothing before th
 At most 250 words. What the person brought; key disclosures with concrete facts (people and their names, events, dates); emotions you observed; what you tried and how it landed; any agreements or homework; what to follow up next time.
 
 ### CASE FILE UPDATES
-The case file has fixed sections: ${SECTIONS_LIST}. For each section this session changes, write its heading on its own line as "## <section name>", followed by the complete new text of that section: everything in it that is still true, plus what this session adds or corrects. Drop what is no longer true, and open threads that are resolved; never drop a fact that is still true. Each section at most 120 words, as compact notes. Leave out sections that did not change: they are kept as they are. If nothing changed, write exactly: Nothing new.`;
+The case file has fixed sections: ${SECTIONS_LIST}. For each section this session or the journal entries change, write its heading on its own line as "## <section name>", followed by the complete new text of that section: everything in it that is still true, plus what this session and the entries add or correct. Drop what is no longer true, and open threads that are resolved; never drop a fact that is still true. Each section at most 120 words, as compact notes. Leave out sections that did not change: they are kept as they are. If nothing changed, write exactly: Nothing new.`;
 
 // ---------------------------------------------------------------- dom
 const $ = id => document.getElementById(id);
@@ -929,6 +931,14 @@ async function talkAbout(id) {
   render();
   input.focus();
 }
+// What the notes after a session read besides its transcript: the entries written since the
+// session before it, and any older ones brought into it. So the case file learns from the journal.
+function notesJournal(s) {
+  const prev = endedSessions().filter(x => x !== s).at(-1);
+  const brought = (s.entriesIn || []).map(id => entries().find(e => e.id === id)).filter(Boolean);
+  return newEntries(entries().filter(e => !brought.includes(e)), prev) + (brought.length
+    ? '\n\n# Journal entries brought into this session (written by the person, on their own)\n' + brought.map(e => `## Entry of ${fmtDate(e.at)}\n${clip(e.text, 12000)}`).join('\n\n') : '');
+}
 const entryLine = s => (s.entriesIn || []).map(id => entries().find(e => e.id === id)).filter(Boolean)
   .map(e => `You brought in your journal entry of ${fmtDate(e.at)}.`);
 
@@ -1099,7 +1109,11 @@ function buildMessages(s, hidden) {
   const recent = done.filter(x => x.note).slice(-RECENT_NOTES);
   if (recent.length) sys += '\n\n# Your notes from the most recent sessions\n' + recent.map(x => `## Session ${x.n}, ${fmtDate(x.started)}\n${x.note}`).join('\n\n');
   if (done.length) sys += '\n\n# Every past session, in one line\n' + done.map(x => `- Session ${x.n}, ${fmtDate(x.started)}: ${gist(x.note)}`).join('\n');
-  if (entries().length) sys += `\n\n# Journal\nThe person has written ${entries().length} journal ${entries().length === 1 ? 'entry' : 'entries'} on their own, the latest on ${fmtDate(entries().at(-1).at)}. You have not answered them; search_sessions searches them too.`;
+  if (entries().length) {
+    const inHere = new Set(s.entriesIn || []);
+    sys += `\n\n# Journal\nThe person has written ${entries().length} journal ${entries().length === 1 ? 'entry' : 'entries'} on their own, the latest on ${fmtDate(entries().at(-1).at)}. You have not answered them; search_sessions searches them too.` +
+      newEntries(entries().filter(e => !inHere.has(e.id)), last);
+  }
   const looks = (s.lookups || []).map(l => `- ${fmtTime(l.at)}: you ${l.text}`);
   const log = done.length ? '\n\n# Your look-ups in this session\n' + (looks.length
     ? looks.join('\n') + '\nThat is all of them. Anything not listed here, you have not looked up in this session.'
@@ -1342,9 +1356,10 @@ async function endSession() {
     await save();
   }
   let tx = transcript(s);
-  const limitChars = Math.floor((contextLimit() - toks(NOTES_PROMPT) - toks(state.caseFile) - 200) * cpt(tx));
+  const journal = notesJournal(s);
+  const limitChars = Math.floor((contextLimit() - toks(NOTES_PROMPT) - toks(state.caseFile) - toks(journal) - 200) * cpt(tx));
   if (tx.length > limitChars) tx = '[…earlier part omitted]\n\n' + tx.slice(tx.length - limitChars);
-  const user = `Previous case file:\n${state.caseFile || '(none yet: this was the first session)'}\n\nTranscript of session ${s.n} (${fmtDate(s.started)}):\n\n${tx}\n\nWrite the SESSION NOTE and the CASE FILE UPDATES now.`;
+  const user = `Previous case file:\n${state.caseFile || '(none yet: this was the first session)'}\n\nTranscript of session ${s.n} (${fmtDate(s.started)}):\n\n${tx}${journal}\n\nWrite the SESSION NOTE and the CASE FILE UPDATES now.`;
   try {
     await chatStream([{ role: 'system', content: NOTES_PROMPT }, { role: 'user', content: user }], false,
       (_, c) => { out += c; el.innerHTML = `<div class="who">writing case notes…</div><div class="thinking">${escapeHtml(out)}</div>`; chat.scrollTop = chat.scrollHeight; });

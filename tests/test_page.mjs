@@ -28,7 +28,7 @@ const ctx = vm.createContext({
 });
 vm.runInContext(script + `
 ;globalThis.T = { redact, redactRules, privacyNote, toks, cpt, formatMarkdown, words, hostOf,
-  recallBlock, recalledSessions, buildMessages, transcript, searchSessions, runMemoryTool, toProvider, excerpts, CLAIM_RE, passages, packVec, unpackVec, cosine, nearest, passageText, parseSections, joinSections, applySectionUpdates, isSectioned, CASE_SECTIONS, CONSOLIDATE_PROMPT, NOTES_PROMPT, CLASP_PROMPT, entryDoc, newEntries,
+  recallBlock, recalledSessions, buildMessages, transcript, searchSessions, runMemoryTool, toProvider, excerpts, CLAIM_RE, passages, packVec, unpackVec, cosine, nearest, passageText, parseSections, joinSections, applySectionUpdates, isSectioned, CASE_SECTIONS, CONSOLIDATE_PROMPT, NOTES_PROMPT, CLASP_PROMPT, entryDoc, newEntries, notesJournal,
   setEmbed: f => { embed = f; }, mayBeLookup, LOOKUP_RE, prepMaterial, clip,
   setRedact: text => { state = { settings: { redact: text } }; },
   setState: st => { state = st; } };`, ctx);
@@ -281,5 +281,17 @@ assert.ok(sys.includes('# Journal\nThe person has written 2 journal entries on t
 assert.ok(sys.includes('# Journal entries brought into this session') && sys.includes('Could not sleep') && !sys.includes('Before anything'));
 assert.ok(sys.indexOf('# Journal entries brought') < sys.indexOf('# Your look-ups'));
 assert.equal(T.entryDoc(newEntry).n, 'eb2');
+// entries since the last session are in the session itself, word for word, not only in the preparation
+sys = T.buildMessages({ n: 2, started: '2026-11-06T10:00:00Z', ended: null, messages: [] }, null)[0].content;
+assert.ok(sys.includes('# Journal entries since the last session') && sys.includes('Could not sleep') && !sys.includes('Before anything'));
+assert.ok(T.CLASP_PROMPT.includes('the ones written since the last session are below, word for word'));
+// and the notes after a session read them, so the case file learns from the journal
+const s2 = { n: 2, started: '2026-11-06T10:00:00Z', ended: null, messages: [], entriesIn: ['a1'] };
+T.setState({ settings: { api, redact: '' }, caseFile: '', sessions: [s1, s2], entries: [oldEntry, newEntry] });
+const nj = T.notesJournal(s2);
+assert.ok(nj.includes('# Journal entries since the last session') && nj.includes('Could not sleep'), 'new entries');
+assert.ok(nj.includes('# Journal entries brought into this session') && nj.includes('Before anything'), 'older entry brought in');
+assert.equal(T.notesJournal({ ...s2, entriesIn: [] }).includes('Before anything'), false);
+assert.ok(T.NOTES_PROMPT.includes('goes into the case file just like something said in a session'));
 
 console.log('page tests passed');
