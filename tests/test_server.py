@@ -98,7 +98,7 @@ class ServerTest(unittest.TestCase):
         threading.Thread(target=cls.up.serve_forever, daemon=True).start()
         env = {**os.environ, 'OPENAI_API_KEY': 'sk-env-fallback', 'OPENAI_BASE_URL': cls.up_base,
                'ANTHROPIC_BASE_URL': f'http://127.0.0.1:{cls.up.server_port}'}
-        (pathlib.Path(cls.tmp.name) / 'names.local.txt').write_text('Alex = partner\n')  # read from the data folder
+        (pathlib.Path(cls.tmp.name) / 'names.local.txt').write_bytes(b'Alex = partner\n')  # read from the data folder
         cls.proc = subprocess.Popen([sys.executable, str(ROOT / 'server.py'), '--port', str(cls.port), '--vault-dir', cls.tmp.name, '--speech-model', 'off'],
                                     env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         cls.base = f'http://127.0.0.1:{cls.port}'
