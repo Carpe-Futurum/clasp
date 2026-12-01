@@ -84,8 +84,16 @@ VAULT_NAME = 'couch.vault' if (VDIR / 'couch.vault').exists() else 'clasp.vault'
 VAULT = VDIR / VAULT_NAME
 BACKUP = VDIR / f'{VAULT_NAME}.bak'
 TOKEN_FILE = VDIR / '.access-token'
-LOCAL_NAMES = HERE / 'names.local.txt'
-LOCAL_SETTINGS = HERE / 'settings.local.json'
+def data_file(name):
+    """Your own files (.env, names.local.txt, settings.local.json) live in the data folder, next to
+    the vault. A copy next to server.py, where earlier versions kept them, is still read when the
+    data folder has none."""
+    mine = VDIR / name
+    return mine if mine.exists() or not (HERE / name).exists() else HERE / name
+
+
+LOCAL_NAMES = data_file('names.local.txt')
+LOCAL_SETTINGS = data_file('settings.local.json')
 MAX_BYTES = 64 << 20
 SNAPSHOTS = 14  # one per day, the state before that day's first save
 HOSTS = {f'127.0.0.1:{args.port}', f'localhost:{args.port}'}
@@ -141,7 +149,7 @@ if args.print_url:
 def load_env():
     """Keys from .env; the process environment only fills what .env leaves out."""
     out = {}
-    env = HERE / '.env'
+    env = data_file('.env')
     if env.exists():
         for line in env.read_text().splitlines():
             if '=' in line and not line.lstrip().startswith('#'):

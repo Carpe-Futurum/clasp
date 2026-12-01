@@ -98,6 +98,7 @@ class ServerTest(unittest.TestCase):
         threading.Thread(target=cls.up.serve_forever, daemon=True).start()
         env = {**os.environ, 'OPENAI_API_KEY': 'sk-env-fallback', 'OPENAI_BASE_URL': cls.up_base,
                'ANTHROPIC_BASE_URL': f'http://127.0.0.1:{cls.up.server_port}'}
+        (pathlib.Path(cls.tmp.name) / 'names.local.txt').write_text('Alex = partner\n')  # read from the data folder
         cls.proc = subprocess.Popen([sys.executable, str(ROOT / 'server.py'), '--port', str(cls.port), '--vault-dir', cls.tmp.name, '--speech-model', 'off'],
                                     env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         cls.base = f'http://127.0.0.1:{cls.port}'
@@ -285,6 +286,11 @@ class ServerTest(unittest.TestCase):
         status, body, _ = self.call('POST', '/api/transcribe', audio, headers={'Content-Type': 'audio/webm'})
         self.assertEqual(status, 501)
         self.assertIn('requirements-voice.txt', json.loads(body)['error'])
+
+    def test_local_files_come_from_the_data_folder(self):
+        status, body, _ = self.call('GET', '/local-names')
+        self.assertEqual((status, body), (200, b'Alex = partner\n'))
+        self.assertEqual(self.call('GET', '/local-names', token=False)[0], 401)
 
     def test_bad_requests(self):
         self.assertEqual(self.chat(provider='nope')[0], 400)

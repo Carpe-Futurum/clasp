@@ -146,7 +146,7 @@ Your data is kept apart from the code, so you can update or move the code folder
 
 ### Optional local defaults
 
-These files are git-ignored. Each has an example file to copy.
+These go in your data folder (on macOS `~/Library/Application Support/Clasp`), next to the vault, so the code folder holds only code. A copy next to `server.py`, where earlier versions kept them, is still read when the data folder has none. Each has an example file to copy.
 
 | File | Purpose |
 |---|---|
