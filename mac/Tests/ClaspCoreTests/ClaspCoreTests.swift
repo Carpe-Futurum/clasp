@@ -267,3 +267,15 @@ final class VaultLibraryTests: XCTestCase {
         XCTAssertEqual(Env(file: f, process: [:])["OTHER"], "1")
     }
 }
+
+final class OllamaStatusTests: XCTestCase {
+    func testCountsLocalChatModelsOnly() throws {
+        let json = """
+        {"models":[{"name":"qwen3:8b"},{"name":"gemma3:27b"},{"name":"nomic-embed-text:latest"},
+        {"name":"gpt-oss:120b-cloud"},{"name":"deepseek-v3.1:cloud"},{"name":"other:latest","remote_host":"https://ollama.com:443"}]}
+        """
+        XCTAssertEqual(OllamaStatus.parse(Data(json.utf8)), OllamaStatus(chatModels: 2, hasEmbedModel: true))
+        XCTAssertEqual(OllamaStatus.parse(Data(#"{"models":[]}"#.utf8)), OllamaStatus(chatModels: 0, hasEmbedModel: false))
+        XCTAssertNil(OllamaStatus.parse(Data("not json".utf8)))
+    }
+}

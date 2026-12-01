@@ -21,9 +21,12 @@ Open Vault** switch between them; switching lets saves finish, then locks the op
 kept in the app's preferences, not in a vault.
 
 API keys belong inside the encrypted vault (**Notes → Models and API keys**), and keys there take
-precedence. The **API Keys** pane of Settings edits the fallback `.env` of the open vault's folder
-(`ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `OPENAI_BASE_URL`): it shows only whether a key is set, never its
-value, and writes the file with owner-only permissions. `server.py` reads the same file.
+precedence. The **Models** pane of Settings shows whether Ollama runs on this Mac (its local models, not
+its cloud ones) and whether `nomic-embed-text` is installed for search by meaning. Below that, one group per
+provider edits the fallback `.env` of the open vault's folder (`ANTHROPIC_API_KEY`, and `OPENAI_BASE_URL`
+with `OPENAI_API_KEY`): it shows only whether a key is set and its last four characters, writes the file
+with owner-only permissions, and removes the OpenAI-compatible key when its address changes. `server.py`
+reads the same file.
 
 The page notices the app through `window.CLASP_APP` and then reaches Ollama through `/ollama/…` and
 records the microphone as MP4. Nothing else in it differs from the web version.

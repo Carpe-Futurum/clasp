@@ -2,7 +2,7 @@ import AppKit
 import ClaspCore
 import SwiftUI
 
-/// Clasp → Settings… (⌘,): the vaults Clasp knows, and the fallback API keys in the open vault's folder.
+/// Clasp → Settings… (⌘,): the vaults Clasp knows, and the models: Ollama on this Mac, and the API keys in the open vault's folder.
 /// A standard Mac settings window: toolbar tabs, the window titled after the tab, its height following the pane.
 @MainActor
 final class SettingsWindow: NSWindowController {
@@ -14,7 +14,7 @@ final class SettingsWindow: NSWindowController {
         tabs.tabStyle = .toolbar
         tabs.canPropagateSelectedChildViewControllerTitle = true
         tabs.addTabViewItem(Self.pane("Vaults", "lock.rectangle.stack", VaultsTab(model: model)))
-        tabs.addTabViewItem(Self.pane("API Keys", "key", KeysTab(model: model)))
+        tabs.addTabViewItem(Self.pane("Models", "cpu", KeysTab(model: model)))
         let w = NSWindow(contentViewController: tabs)
         w.styleMask = [.titled, .closable]
         w.toolbarStyle = .preference
@@ -43,6 +43,10 @@ final class SettingsModel: ObservableObject {
     @Published var currentID = VaultLibrary.defaultID
     @Published var selection: String?
     @Published var keyStatus: [String: Bool] = [:]
+    /// The last four characters of each saved key, so you can tell which one it is.
+    @Published var keyHint: [String: String] = [:]
+    enum Local: Equatable { case checking, notRunning, running(OllamaStatus) }
+    @Published var ollama = Local.checking
     @Published var baseURL = ""
     @Published var message: String?
 
@@ -62,7 +66,14 @@ final class SettingsModel: ObservableObject {
         if selection == nil || !vaults.contains(where: { $0.id == selection }) { selection = currentID }
         let env = envFile.map { Env(file: $0, process: [:]) }
         keyStatus = Dictionary(uniqueKeysWithValues: Env.editable.map { ($0, !(env?[$0].isEmpty ?? true)) })
+        keyHint = Dictionary(uniqueKeysWithValues: ["ANTHROPIC_API_KEY", "OPENAI_API_KEY"].compactMap { k in
+            env.map { $0[k] }.flatMap { $0.count >= 12 ? (k, "…" + $0.suffix(4)) : nil } })
         baseURL = env?["OPENAI_BASE_URL"] ?? ""
+    }
+
+    func checkOllama() async {
+        ollama = .checking
+        ollama = await OllamaStatus.check().map(Local.running) ?? .notRunning
     }
 
     /// What is in a vault's folder, in a few words.
@@ -240,6 +251,8 @@ struct VaultRow: View {
     }
 }
 
+/// One group per kind of model: local first (nothing leaves the Mac), then each provider with
+/// its own key, and for the OpenAI-compatible one its address, so it is clear which goes where.
 struct KeysTab: View {
     @ObservedObject var model: SettingsModel
     @State private var anthropic = ""
@@ -249,16 +262,28 @@ struct KeysTab: View {
     var body: some View {
         Form {
             Section {
-                keyRow("Anthropic", "ANTHROPIC_API_KEY", $anthropic)
-                keyRow("OpenAI-compatible", "OPENAI_API_KEY", $openai)
-                TextField("Base URL", text: $base, prompt: Text("https://api.openai.com/v1"))
+                LabeledContent("Status") { localStatus }
+                LabeledContent("Search by meaning") { searchStatus }
             } header: {
-                Text("Fallback API Keys")
+                Text("On this Mac (Ollama)")
             } footer: {
-                Text("Keys entered in Clasp under Notes → Models and API keys are kept inside the encrypted vault and take precedence. These are used only when the vault has none. The OpenAI-compatible key is only ever sent to its base URL.")
-                    .font(.footnote).foregroundStyle(.secondary)
-                    .multilineTextAlignment(.leading)
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                note(Text("No key needed, and nothing leaves this Mac. Ollama's cloud models are not listed, since they run on ollama.com. ") +
+                     Text("[Get Ollama](https://ollama.com/download)"))
+            }
+            Section {
+                keyRow("API key", "ANTHROPIC_API_KEY", $anthropic)
+            } header: {
+                Text("Anthropic (Claude)")
+            } footer: {
+                note(Text("Sent only to Anthropic. What you say goes to Anthropic, with the names you listed in Clasp replaced."))
+            }
+            Section {
+                TextField("Address", text: $base, prompt: Text("https://api.openai.com/v1"))
+                keyRow("API key", "OPENAI_API_KEY", $openai)
+            } header: {
+                Text("Other provider (OpenAI-compatible)")
+            } footer: {
+                note(Text("OpenAI, OpenRouter, Mistral, Groq, LM Studio and others. The key is sent only to this address; changing the address removes it."))
             }
             Section {
                 if let f = model.envFile {
@@ -266,17 +291,14 @@ struct KeysTab: View {
                         Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([f]) }
                             .disabled(!FileManager.default.fileExists(atPath: f.path))
                     } label: {
-                        Text("Stored in the .env of “\(model.current?.name ?? "")”")
+                        Text("Keys of “\(model.current?.name ?? "")”")
                         Text((f.path as NSString).abbreviatingWithTildeInPath)
                             .lineLimit(1).truncationMode(.middle).help(f.path)
                     }
                 }
             } footer: {
                 HStack(alignment: .firstTextBaseline) {
-                    Text(model.message ?? "Stored unencrypted, readable only by your user account: the same .env file server.py reads.")
-                        .font(.footnote).foregroundStyle(.secondary)
-                        .multilineTextAlignment(.leading)
-                        .frame(maxWidth: .infinity, alignment: .leading)
+                    note(Text(model.message ?? "Kept on this Mac, readable only by your account, outside the encrypted journal. A key entered inside Clasp (Notes → Models and API keys) is used first."))
                     Button("Save") {
                         if model.saveKeys(anthropic: anthropic, openai: openai, base: base) {
                             anthropic = ""
@@ -292,13 +314,50 @@ struct KeysTab: View {
         .fixedSize(horizontal: false, vertical: true)
         .onAppear { base = model.baseURL; model.message = nil }
         .onChange(of: model.baseURL) { _, v in base = v }
+        .task { await model.checkOllama() }
+    }
+
+    @ViewBuilder
+    var localStatus: some View {
+        switch model.ollama {
+        case .checking:
+            ProgressView().controlSize(.small)
+        case .notRunning:
+            HStack(spacing: 8) {
+                Label("Not running", systemImage: "circle.dashed").foregroundStyle(.secondary)
+                Button("Check again") { Task { await model.checkOllama() } }
+            }
+        case .running(let s):
+            Label(s.chatModels == 0 ? "Running, no models yet" : "Running, \(s.chatModels) model\(s.chatModels == 1 ? "" : "s")",
+                  systemImage: s.chatModels == 0 ? "exclamationmark.circle" : "checkmark.circle")
+                .foregroundStyle(s.chatModels == 0 ? Color.secondary : Color.green)
+        }
+    }
+
+    @ViewBuilder
+    var searchStatus: some View {
+        switch model.ollama {
+        case .running(let s) where s.hasEmbedModel:
+            Text("\(OllamaStatus.embedModel) installed").foregroundStyle(.secondary)
+        case .running:
+            Text("Install \(OllamaStatus.embedModel) in Ollama").foregroundStyle(.secondary)
+                .help("Without it, search works on exact words.")
+        default:
+            Text("Needs Ollama; without it, exact words").foregroundStyle(.secondary)
+        }
+    }
+
+    func note(_ t: Text) -> some View {
+        t.font(.footnote).foregroundStyle(.secondary)
+            .multilineTextAlignment(.leading)
+            .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     @ViewBuilder
     func keyRow(_ label: String, _ name: String, _ text: Binding<String>) -> some View {
         let saved = model.keyStatus[name] == true
         HStack {
-            SecureField(label, text: text, prompt: Text(saved ? "Saved; type to replace" : "Not set"))
+            SecureField(label, text: text, prompt: Text(saved ? "Saved \(model.keyHint[name] ?? ""); type to replace" : "Not set"))
             if saved {
                 Button("Remove") { model.removeKey(name) }
             }
