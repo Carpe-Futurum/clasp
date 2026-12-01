@@ -1,2 +1,2 @@
 # Optional: talking to Clasp through the microphone. Speech is turned into text on this computer.
-faster-whisper>=1.2
+faster-whisper==1.2.1  # pinned: a new release is taken on purpose, not by chance

@@ -69,6 +69,17 @@ assert.ok(md.includes('<strong>bold</strong>'));
 assert.ok(!md.includes('href="javascript'));
 assert.ok(md.includes('href="https://example.com/&quot;onmouseover=&quot;x"'));
 assert.ok(T.formatMarkdown('```\n<img src=x onerror=alert(1)>\n```').includes('&lt;img'));
+// a link says where it goes: full address on hover, the site after the text unless the text names it
+assert.ok(T.formatMarkdown('[a helpline](https://www.example.org/help)').includes('title="https://www.example.org/help"'));
+assert.ok(T.formatMarkdown('[a helpline](https://www.example.org/help)').includes('<span class="link-host">(www.example.org)</span>'));
+assert.ok(!T.formatMarkdown('[example.org/help](https://www.example.org/help)').includes('link-host'));
+// the page runs only its own script: the policy names its exact hash (node scripts/update-csp.mjs)
+{
+  const { createHash } = await import('node:crypto');
+  const want = "'sha256-" + createHash('sha256').update(script).digest('base64') + "'";
+  assert.ok(html.includes(`script-src ${want};`), 'script hash in the Content-Security-Policy is stale: run node scripts/update-csp.mjs');
+  assert.ok(!/script-src[^;]*unsafe-inline/.test(html));
+}
 
 assert.equal(T.words('  one two\nthree '), 3);
 assert.equal(T.hostOf('https://openrouter.ai/api/v1'), 'openrouter.ai');

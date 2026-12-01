@@ -1,5 +1,6 @@
 import ClaspCore
 import Foundation
+import Hub
 import WhisperKit
 
 /// Speech to text on this Mac with WhisperKit (Core ML), replacing faster-whisper in server.py.
@@ -13,6 +14,10 @@ actor Speech {
 
     static let maxBytes = 25 << 20  // about 25 minutes of compressed speech
     static let defaultModel = "openai_whisper-large-v3-v20240930_626MB"
+    static let modelRepo = "argmaxinc/whisperkit-coreml"
+    /// The model files as they were at this commit of the repository, so a later change there
+    /// does not reach Clasp unseen. Moving on to a newer model means changing this on purpose.
+    static let modelRevision = "0f63a7800b00dd0226abd051b906c246e1907482"
 
     private let base: URL
     private let model: String
@@ -39,8 +44,13 @@ actor Speech {
             try FileManager.default.createDirectory(at: base, withIntermediateDirectories: true)
             status("Getting the speech model ready (first use only)…")
             defer { status(nil) }
-            let folder = try await WhisperKit.download(variant: model, downloadBase: base) { p in
+            let snapshot = try await HubApi(downloadBase: base).snapshot(
+                from: Hub.Repo(id: Self.modelRepo, type: .models), revision: Self.modelRevision, matching: ["\(model)/*"]) { p in
                 status("Downloading the speech model (first use only): \(Int(p.fractionCompleted * 100))%")
+            }
+            let folder = snapshot.appending(path: model)
+            guard FileManager.default.fileExists(atPath: folder.path) else {
+                throw Failure(status: 500, message: "The speech model \(model) was not found.")
             }
             status("Preparing the speech model (first use only)…")
             let cfg = WhisperKitConfig(model: model, downloadBase: base, modelFolder: folder.path,

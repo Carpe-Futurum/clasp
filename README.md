@@ -69,7 +69,7 @@ flowchart LR
 - **Encryption.** The vault on disk is useless without your password. This also covers the API keys stored in it. See [How the vault is encrypted, and why](#how-the-vault-is-encrypted-and-why).
 - **Local only.** `server.py` listens on `127.0.0.1` and keeps no access log.
 - **Access token.** Everything except the page itself needs a token that the server generates on first start and stores beside the vault with owner-only permissions. It reaches your browser once, through the link the server prints, and stays in that browser. Other programs and other user accounts on the machine cannot read or overwrite the vault through the server without it.
-- **Browser attacks.** The server checks the `Host` header (which blocks DNS rebinding) and requires a same-origin `Origin` plus custom headers, which other websites cannot send. The page's Content Security Policy allows connections only to itself and to local Ollama.
+- **Browser attacks.** The server checks the `Host` header (which blocks DNS rebinding) and requires a same-origin `Origin` plus custom headers, which other websites cannot send. The page's Content Security Policy allows connections only to itself and to local Ollama, and runs no script but the page's own, named by its SHA-256 hash, so even injected markup could not run code.
 - **No silent overwrites.** Every save names the version it replaces. If you have Clasp open in two tabs, the second one to save is refused and told to reload, instead of overwriting the first.
 - **Key hygiene.** A fallback key in `.env` is only ever sent to its own base URL. Plain `http://` is accepted only for this computer and the local network. Redirects from a provider are not followed. A base URL may not contain credentials, `?` or `#`, and may not point to a link-local address such as a cloud metadata service.
 
@@ -203,6 +203,7 @@ The context budget for an OpenAI-compatible provider is set in the app.
 ```bash
 python -m unittest discover -s tests -v   # server: access control, vault storage, model proxy
 node tests/test_page.mjs                  # page: name filter, token estimate, HTML escaping, brought-back sessions
+node scripts/update-csp.mjs               # after changing the page's script: updates its hash in the security policy
 ```
 
 Both suites use only the standard library and run in CI on Linux, macOS and Windows.
