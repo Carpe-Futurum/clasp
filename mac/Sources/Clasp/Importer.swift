@@ -80,7 +80,9 @@ struct Importer {
         // From a vault/ folder next to server.py: bring the files older versions kept beside server.py.
         guard src.deletingLastPathComponent().lastPathComponent == "vault" else { return }
         let web = src.deletingLastPathComponent().deletingLastPathComponent()
-        for (from, to) in [(".env", data.env), ("names.local.txt", data.localNames), ("settings.local.json", data.localSettings)] {
+        // names.local.txt and settings.local.json are not brought along: that vault read them in when it was
+        // last unlocked, and a plain-text copy of the names is better left behind.
+        for (from, to) in [(".env", data.env)] {
             let f = web.appendingPathComponent(from)
             // In the sandbox only the chosen vault file may be read, so these are brought along where allowed.
             if fm.fileExists(atPath: f.path) && !fm.fileExists(atPath: to.path), (try? fm.copyItem(at: f, to: to)) != nil {

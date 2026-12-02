@@ -4,7 +4,7 @@ import ClaspCore
 /// Asks once per cloud provider before anything from a session is sent there (App Review 5.1.2(i)):
 /// Anthropic, or the host of an OpenAI-compatible address. A model on this Mac (Ollama, or a server on
 /// this Mac's loopback address) never asks. The answer is kept in the app's preferences and can be
-/// withdrawn under Settings → Models.
+/// withdrawn under Settings → Models & Keys.
 @MainActor
 final class ProviderConsent {
     static let shared = ProviderConsent()

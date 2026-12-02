@@ -14,7 +14,7 @@ final class SettingsWindow: NSWindowController {
         tabs.tabStyle = .toolbar
         tabs.canPropagateSelectedChildViewControllerTitle = true
         tabs.addTabViewItem(Self.pane("Vaults", "lock.rectangle.stack", VaultsTab(model: model)))
-        tabs.addTabViewItem(Self.pane("Models", "cpu", KeysTab(model: model)))
+        tabs.addTabViewItem(Self.pane("Models & Keys", "key", KeysTab(model: model)))
         let w = NSWindow(contentViewController: tabs)
         w.styleMask = [.titled, .closable]
         w.toolbarStyle = .preference
@@ -49,10 +49,17 @@ final class SettingsModel: ObservableObject {
     @Published var ollama = Local.checking
     @Published var baseURL = ""
     @Published var message: String?
+    /// Plain-text copies beside the open vault (see PlainCopies).
+    @Published var plainCopies: [PlainCopies.Copy] = []
+    @Published var copyError: String?
+    private var observer: NSObjectProtocol?
 
     init(app: AppDelegate) {
         self.app = app
         refresh()
+        observer = NotificationCenter.default.addObserver(forName: PlainCopies.changed, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.refresh() }
+        }
     }
 
     var library: VaultLibrary? { app?.library }
@@ -70,6 +77,12 @@ final class SettingsModel: ObservableObject {
             env.map { $0[k] }.flatMap { $0.count >= 12 ? (k, "…" + $0.suffix(4)) : nil } })
         baseURL = env?["OPENAI_BASE_URL"] ?? ""
         allowedProviders = Dictionary(uniqueKeysWithValues: ProviderConsent.shared.allowedNames.map { ($0.id, $0.name) })
+        plainCopies = current.map { PlainCopies.shared.copies(in: DataDir(root: $0.url)) } ?? []
+    }
+
+    func trash(_ copy: PlainCopies.Copy) {
+        do { try PlainCopies.shared.trash(copy); copyError = nil } catch { copyError = "Could not move \(copy.url.lastPathComponent) to the Trash: \(error.localizedDescription)" }
+        refresh()
     }
 
     func checkOllama() async {
@@ -178,11 +191,30 @@ struct VaultsTab: View {
                 }
             } footer: {
                 HStack(alignment: .top, spacing: 16) {
-                    Text("Each vault is a folder with its own vault file, .env, name rules and settings, as with server.py --vault-dir. Opening a vault locks the one that is open. Removing one from the list never deletes its files.")
+                    Text("Each vault is a folder with its encrypted vault file and its API key file. Opening a vault locks the one that is open. Removing one from the list never deletes its files.")
                         .font(.footnote).foregroundStyle(.secondary)
                         .multilineTextAlignment(.leading)
                         .frame(maxWidth: .infinity, alignment: .leading)
                     Button("Add Vault…") { model.add() }
+                }
+            }
+            if !model.plainCopies.isEmpty {
+                Section {
+                    ForEach(model.plainCopies) { c in
+                        LabeledContent {
+                            Button("Move to Trash") { model.trash(c) }.disabled(!c.inVault)
+                        } label: {
+                            Text(c.title)
+                            Text("\(c.url.lastPathComponent) · \(c.inVault ? "already inside the encrypted vault" : "unlock this vault first to bring it in")")
+                        }
+                    }
+                } header: {
+                    Text("Unencrypted copies in “\(model.current?.name ?? "")”")
+                } footer: {
+                    Text(model.copyError ?? "Older versions of Clasp read these files into the vault once, when you unlocked it. The copies on disk are plain text that anyone using your Mac account can open. Clasp no longer needs them, and moving them to the Trash changes nothing in your vault.")
+                        .font(.footnote).foregroundStyle(.secondary)
+                        .multilineTextAlignment(.leading)
+                        .frame(maxWidth: .infinity, alignment: .leading)
                 }
             }
         }
@@ -326,14 +358,16 @@ struct KeysTab: View {
                         Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([f]) }
                             .disabled(!FileManager.default.fileExists(atPath: f.path))
                     } label: {
-                        Text("Keys of “\(model.current?.name ?? "")”")
+                        Text("API key file of vault “\(model.current?.name ?? "")”")
                         Text((f.path as NSString).abbreviatingWithTildeInPath)
                             .lineLimit(1).truncationMode(.middle).help(f.path)
                     }
                 }
+            } header: {
+                Text("Where the API keys are kept")
             } footer: {
                 HStack(alignment: .firstTextBaseline) {
-                    note(Text(model.message ?? "Kept on this Mac, readable only by your account, outside the encrypted journal. A key entered inside Clasp (Notes → Models and API keys) is used first."))
+                    note(Text(model.message ?? "Keys saved here are plain text in this file, readable only by your Mac account but not encrypted. A key entered inside Clasp (Notes → Models and API keys) is kept in the encrypted vault and is used first."))
                     Button("Save") {
                         if model.saveKeys(anthropic: anthropic, openai: openai, base: base) {
                             anthropic = ""

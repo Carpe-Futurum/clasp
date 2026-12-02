@@ -125,6 +125,7 @@ final class SchemeHandler: NSObject, WKURLSchemeHandler {
                 let tag = try await vault.write(body, ifMatch: req.value(forHTTPHeaderField: "If-Match") ?? "",
                                                 rekey: req.value(forHTTPHeaderField: "X-Couch-Rekey") == "1")
                 r.send(204, Data(), "application/octet-stream", ["ETag": "\"\(tag)\""])
+                PlainCopies.shared.didSaveVault()
             } catch VaultStore.WriteError.conflict {
                 r.send(409)
             } catch VaultStore.WriteError.invalid {
@@ -137,7 +138,12 @@ final class SchemeHandler: NSObject, WKURLSchemeHandler {
         case ("GET", "/local-names"), ("GET", "/local-settings"):
             // Personal defaults: name-filter rules and settings, kept outside the vault.
             let (file, type) = path == "/local-names" ? (data.localNames, "text/plain; charset=utf-8") : (data.localSettings, "application/json")
-            if let d = try? Data(contentsOf: file) { r.send(200, d, type) } else { r.send(404) }
+            if let d = try? Data(contentsOf: file) {
+                PlainCopies.shared.didServe(file)
+                r.send(200, d, type)
+            } else {
+                r.send(404)
+            }
         case ("POST", "/api/chat"):
             await chat(req, r)
         case ("POST", "/api/transcribe"):
