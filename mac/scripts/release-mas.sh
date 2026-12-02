@@ -47,7 +47,7 @@ AUTH=(--api-key "$ASC_KEY_ID" --api-issuer "$ASC_ISSUER_ID")
 
 xcrun altool --validate-app -f "$PKG" -t macos "${AUTH[@]}"
 if [ "$UPLOAD" = 1 ]; then
-  xcrun altool --upload-package "$PKG" -t macos "${AUTH[@]}" --apple-id "${ASC_APP_ID:?Set ASC_APP_ID to the app's Apple ID from App Store Connect}" \
+  xcrun altool --upload-package "$PKG" -t macos "${AUTH[@]}" --apple-id "${ASC_APP_ID:?Set ASC_APP_ID to the Apple ID of the app in App Store Connect}" \
     --bundle-id nl.carpefuturum.clasp --bundle-short-version-string "$VERSION" --bundle-version "$BUILD"
   echo "Uploaded $PKG: it shows under TestFlight in App Store Connect once processed."
 else
