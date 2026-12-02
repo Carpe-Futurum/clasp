@@ -16,15 +16,28 @@ struct Importer {
             .first { FileManager.default.fileExists(atPath: $0.path) }
     }
 
-    /// With no vault yet: start a new one, or import an existing one first.
+    /// Where Clasp kept its data before 0.4, outside the sandbox: the real ~/Library/Application Support/Clasp,
+    /// not the one inside the app's container. `CLASP_LEGACY_DIR` points it elsewhere (tests).
+    static var legacyFolder: URL {
+        if let env = ProcessInfo.processInfo.environment["CLASP_LEGACY_DIR"], !env.isEmpty {
+            return URL(fileURLWithPath: (env as NSString).expandingTildeInPath, isDirectory: true)
+        }
+        return URL(fileURLWithPath: realHome, isDirectory: true)
+            .appendingPathComponent("Library/Application Support/Clasp", isDirectory: true)
+    }
+
+    /// With no vault yet: start a new one, or import an existing one first. A vault from before 0.4 never
+    /// gets here: the default vault then points at its old folder (see AppDelegate.library).
     func offerOnFirstLaunch(window: NSWindow, then done: @escaping () -> Void) {
         guard isDefault, Self.vaultFile(in: data.vault) == nil, ProcessInfo.processInfo.environment["CLASP_SMOKE"] == nil else { return done() }
+        #if DEBUG
+        if let path = ProcessInfo.processInfo.environment["CLASP_TEST_IMPORT"] {
+            return importPicked(URL(fileURLWithPath: path), window: window, then: done, cancelled: done)
+        }
+        #endif
         let a = NSAlert()
         a.messageText = "Welcome to Clasp"
-        a.informativeText = """
-            There is no vault in \((data.root.path as NSString).abbreviatingWithTildeInPath) yet. \
-            Start a new one, or import a vault you already have (it is copied; the original is not changed).
-            """
+        a.informativeText = "Start a new vault, or import one you already have (it is copied; the original is not changed)."
         a.addButton(withTitle: "Start New")
         a.addButton(withTitle: "Import…")
         a.beginSheetModal(for: window) { resp in
@@ -36,35 +49,50 @@ struct Importer {
         }
     }
 
-    /// File → Import Vault…: pick any .vault file; the current one is kept as a .bak copy.
+    /// The user's home folder; in the sandbox NSHomeDirectory() is the app's container instead.
+    static var realHome: String { getpwuid(getuid()).map { String(cString: $0.pointee.pw_dir) } ?? NSHomeDirectory() }
+
+    /// File → Import Vault…: pick a .vault file, or the folder that holds one; the current vault is kept as a .bak copy.
+    /// Choosing the folder also brings its API key file (.env) along, which the sandbox would not let a lone file do.
     func chooseAndImport(window: NSWindow, then done: @escaping () -> Void, cancelled: @escaping () -> Void = {}) {
         let p = NSOpenPanel()
-        p.message = "Choose a Clasp vault file (clasp.vault or couch.vault). It is copied; the original is not changed."
+        p.message = "Choose the folder that holds your Clasp vault, or the vault file itself (clasp.vault or couch.vault). It is copied; the original is not changed."
+        p.prompt = "Copy In"
         p.allowsMultipleSelection = false
-        p.canChooseDirectories = false
+        p.canChooseDirectories = true
+        p.canChooseFiles = true
         p.beginSheetModal(for: window) { resp in
-            guard resp == .OK, let src = p.url else { return cancelled() }
-            guard let d = try? Data(contentsOf: src), VaultStore.valid(d) else {
-                let a = NSAlert()
-                a.messageText = "That file is not a Clasp vault."
-                a.beginSheetModal(for: window) { _ in cancelled() }
-                return
-            }
-            let confirm = NSAlert()
-            confirm.messageText = "Replace the vault in Clasp with this one?"
-            confirm.informativeText = Self.vaultFile(in: data.vault) == nil ? "" :
-                "The vault Clasp has now is kept next to it as a .bak file. Anything unsaved in the open window is lost."
-            confirm.addButton(withTitle: "Replace")
-            confirm.addButton(withTitle: "Cancel")
-            confirm.beginSheetModal(for: window) { r in
-                guard r == .alertFirstButtonReturn else { return cancelled() }
-                report(window: window) { try copyIn(vault: src) }
-                done()
-            }
+            guard resp == .OK, let picked = p.url else { return cancelled() }
+            importPicked(picked, window: window, then: done, cancelled: cancelled)
         }
     }
 
-    private func copyIn(vault src: URL) throws {
+    /// The vault file or folder chosen in the panel (or, in a debug build, given in CLASP_TEST_IMPORT).
+    func importPicked(_ picked: URL, window: NSWindow, then done: @escaping () -> Void, cancelled: @escaping () -> Void) {
+        let isDir = (try? picked.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true
+        guard let src = isDir ? Self.vaultFile(in: picked) : picked,
+              let d = try? Data(contentsOf: src), VaultStore.valid(d) else {
+            let a = NSAlert()
+            a.messageText = isDir ? "There is no Clasp vault in that folder." : "That file is not a Clasp vault."
+            a.informativeText = isDir ? "Look for the folder that holds clasp.vault or couch.vault." : ""
+            a.beginSheetModal(for: window) { _ in cancelled() }
+            return
+        }
+        let copy = { report(window: window) { try copyIn(vault: src, keysFrom: isDir ? picked : nil) }; done() }
+        // Nothing to replace: no need to ask.
+        guard Self.vaultFile(in: data.vault) != nil else { return copy() }
+        let confirm = NSAlert()
+        confirm.messageText = "Replace the vault in Clasp with this one?"
+        confirm.informativeText = "The vault Clasp has now is kept next to it as a .bak file. Anything unsaved in the open window is lost."
+        confirm.addButton(withTitle: "Replace")
+        confirm.addButton(withTitle: "Cancel")
+        confirm.beginSheetModal(for: window) { r in
+            guard r == .alertFirstButtonReturn else { return cancelled() }
+            copy()
+        }
+    }
+
+    private func copyIn(vault src: URL, keysFrom folder: URL?) throws {
         let fm = FileManager.default
         try fm.createDirectory(at: data.vault, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
         // Keep the file name: a vault from the Couch days stays couch.vault.
@@ -77,16 +105,17 @@ struct Importer {
         let dst = data.vault.appendingPathComponent(name)
         try fm.copyItem(at: src, to: dst)
         try fm.setAttributes([.posixPermissions: 0o600], ofItemAtPath: dst.path)
-        // From a vault/ folder next to server.py: bring the files older versions kept beside server.py.
-        guard src.deletingLastPathComponent().lastPathComponent == "vault" else { return }
-        let web = src.deletingLastPathComponent().deletingLastPathComponent()
+        // The API key file: from the chosen folder, or from beside server.py when the vault came from the vault/
+        // folder older web versions used. Never over one this vault folder already has.
         // names.local.txt and settings.local.json are not brought along: that vault read them in when it was
         // last unlocked, and a plain-text copy of the names is better left behind.
-        for (from, to) in [(".env", data.env)] {
-            let f = web.appendingPathComponent(from)
-            // In the sandbox only the chosen vault file may be read, so these are brought along where allowed.
-            if fm.fileExists(atPath: f.path) && !fm.fileExists(atPath: to.path), (try? fm.copyItem(at: f, to: to)) != nil {
-                try? fm.setAttributes([.posixPermissions: 0o600], ofItemAtPath: to.path)
+        let besideServer = src.deletingLastPathComponent().lastPathComponent == "vault"
+            ? src.deletingLastPathComponent().deletingLastPathComponent() : nil
+        for dir in [folder, besideServer].compactMap({ $0 }) {
+            let f = dir.appendingPathComponent(".env")
+            // In the sandbox a lone chosen file opens only itself, so this works for a chosen folder.
+            if fm.fileExists(atPath: f.path) && !fm.fileExists(atPath: data.env.path), (try? fm.copyItem(at: f, to: data.env)) != nil {
+                try? fm.setAttributes([.posixPermissions: 0o600], ofItemAtPath: data.env.path)
             }
         }
     }

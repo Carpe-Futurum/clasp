@@ -8,9 +8,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
     /// The vaults Clasp knows; tests (CLASP_DATA_DIR) keep their list in a file there, not in the app's settings.
     lazy var library: VaultLibrary = {
         let base = DataDir()
-        let testing = ProcessInfo.processInfo.environment["CLASP_DATA_DIR"] != nil
-        return VaultLibrary(defaultFolder: base.root,
-                            store: testing ? FileStore(url: base.root.appendingPathComponent(".vault-library.json")) : DefaultsStore())
+        let env = ProcessInfo.processInfo.environment
+        let testing = env["CLASP_DATA_DIR"] != nil
+        let library = VaultLibrary(defaultFolder: base.root,
+                                   store: testing ? FileStore(url: base.root.appendingPathComponent(".vault-library.json")) : DefaultsStore())
+        // Coming from a version before 0.4, which kept the vault in the real ~/Library/Application Support/Clasp:
+        // the sandbox puts the default folder inside the app's container, where there is no vault. Point the
+        // default vault at the old folder instead, so Clasp asks once to open it there (ensureAccess) rather
+        // than greeting you as new. Only while the default is still the empty container folder.
+        let legacy = Importer.legacyFolder.standardizedFileURL
+        let current = library.vaults.first { $0.id == VaultLibrary.defaultID }
+        if !testing || env["CLASP_LEGACY_DIR"] != nil,
+           let current, current.bookmark == nil, current.url.standardizedFileURL.path == base.root.standardizedFileURL.path,
+           legacy.path != base.root.standardizedFileURL.path,
+           Importer.vaultFile(in: base.root) == nil, Importer.vaultFile(in: legacy) != nil {
+            library.move(VaultLibrary.defaultID, to: legacy)
+        }
+        return library
     }()
     var data: DataDir { DataDir(root: library.current.url) }
     var settings: SettingsWindow?
