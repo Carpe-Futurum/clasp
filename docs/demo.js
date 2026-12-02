@@ -33,4 +33,36 @@
   $('saved').textContent = 'saved 10:42';
   if (p.get('notes')) { renderDrawer(); drawer.classList.add('open'); drawer.style.transition = 'none'; }
   document.title = 'ready';
+  if (p.has('step')) animate(+p.get('step'));
 })();
+
+// docs/demo-gif.sh: the session as it stands after `step` steps of the animation. Each step is one
+// frame; demoSteps() also gives how long each frame is shown, in milliseconds.
+function demoSteps() {
+  const msgs = state.sessions[2].messages, steps = [];
+  const words = t => t.split(/(?<=\s)/), chunk = (a, n) => a.flatMap((_, i) => i % n ? [] : [a.slice(0, i + n).join('')]);
+  steps.push({ shown: 2, ms: 1800 });
+  steps.push({ shown: 2, look: true, ms: 1400 });
+  for (const part of chunk(words(msgs[2].content), 3)) steps.push({ shown: 2, look: true, reply: part, ms: 110 });
+  steps.push({ shown: 3, look: true, ms: 1600 });
+  for (const part of chunk([...msgs[3].content], 3)) steps.push({ shown: 3, look: true, typing: part, ms: 70 });
+  steps.push({ shown: 3, look: true, typing: msgs[3].content, ms: 700 });
+  steps.push({ shown: 4, look: true, ms: 1200 });
+  for (const part of chunk(words(msgs[4].content), 3)) steps.push({ shown: 4, look: true, reply: part, ms: 110 });
+  steps.push({ shown: 5, look: true, ms: 4000 });
+  return steps;
+}
+function animate(step) {
+  const s = state.sessions[2], all = s.messages, steps = demoSteps(), st = steps[Math.min(step, steps.length - 1)];
+  const t0 = Date.now() - 10 * 60e3, at = i => new Date(t0 + i * 60e3).toISOString();
+  all.forEach((m, i) => { m.ts = at(i + 1); });
+  s.lookups = st.look ? [{ at: new Date(t0 + 2.5 * 60e3).toISOString(), text: 'searched past sessions for "family shop": found in session 2' }] : [];
+  s.messages = all.slice(0, st.shown);
+  if (st.reply) s.messages.push({ ...all[st.shown], content: st.reply });
+  render();
+  const input = $('input');
+  input.value = st.typing || '';
+  input.dispatchEvent(new Event('input'));
+  if (st.typing) input.focus();
+  document.title = `steps=${steps.length};ms=${steps.map(x => x.ms).join(',')}`;
+}

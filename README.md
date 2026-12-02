@@ -5,7 +5,11 @@
 
 **A private, encrypted AI that listens, and remembers you between sessions.**
 
-![A Clasp session: Clasp picks up where the last session ended](docs/chat.png)
+[![Download for Mac](https://img.shields.io/github/v/release/Carpe-Futurum/clasp?label=Download%20for%20Mac&logo=apple&style=for-the-badge&color=6b3a5b)](https://github.com/Carpe-Futurum/clasp/releases/latest)
+
+macOS 14 or later, signed and notarized, no Python needed ([more on the Mac app](#the-mac-app)). On Linux or Windows, [run it from source](#getting-started).
+
+![A Clasp session: Clasp looks up an earlier session, then answers](docs/demo.gif)
 
 Clasp is a small self-hosted web app for ongoing, reflective conversations with a language model, drawing on what talk therapy has learned. Each session is dated. When a session ends, Clasp writes a session note and adds what it learned to a case file, and it reads both at the start of the next session. Everything is kept in one file on your own computer, encrypted in your browser with your password. The server stores only ciphertext.
 
