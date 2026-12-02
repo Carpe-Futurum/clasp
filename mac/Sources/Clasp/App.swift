@@ -22,6 +22,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
 
     func applicationDidFinishLaunching(_ note: Notification) {
         buildMenu()
+        // In the sandbox: reopen the folders you chose before (their bookmarks), so every vault in the list can be read.
+        for v in library.vaults { library.access(v.id) }
         speech = Speech(base: DataDir().speechModels) { text in
             Task { @MainActor in (NSApp.delegate as? AppDelegate)?.window.subtitle = text ?? "" }
         }
@@ -58,8 +60,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         NSApp.activate(ignoringOtherApps: true)
 
         updateTitle()
-        Importer(data: data, isDefault: library.currentID == VaultLibrary.defaultID).offerOnFirstLaunch(window: window) { [weak self] in
-            self?.load()
+        ensureAccess(library.currentID) { [weak self] in
+            guard let self else { return }
+            self.handler.use(self.data)
+            self.updateTitle()
+            Importer(data: self.data, isDefault: self.library.currentID == VaultLibrary.defaultID).offerOnFirstLaunch(window: self.window) { [weak self] in
+                self?.load()
+            }
         }
         #if DEBUG
         Smoke.runIfAsked(web: web)
@@ -152,16 +159,76 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
     /// which drops everything decrypted from the old one, as Lock does.
     func openVault(_ id: String) {
         guard id != library.currentID || data.root.path != handler.data.root.path else { return }
+        guard library.access(id) == .ok else {
+            return requestAccess(id) { [weak self] granted in
+                guard let self else { return }
+                self.updateTitle()
+                if granted { self.vaultsChanged(); self.openVault(id) }
+            }
+        }
         Task { @MainActor in
             _ = try? await web.callAsyncJavaScript(
                 "if (typeof saveChain !== 'undefined') { try { await saveChain; } catch (e) {} }", contentWorld: .page)
             await withCheckedContinuation { c in handler.whenWritesDone { c.resume() } }
+            library.access(id)
             library.select(id)
             handler.use(data)
             updateTitle()
             settings?.model.refresh()
             load()
         }
+    }
+
+    // MARK: Folder access in the App Sandbox
+
+    /// Before a vault opens: when the sandbox keeps its folder closed (a vault from before the sandbox,
+    /// or a folder added by an older version), asks once to choose it, or to start a new vault instead.
+    func ensureAccess(_ id: String, then done: @escaping () -> Void) {
+        guard library.access(id) == .needsPermission, let v = library.vaults.first(where: { $0.id == id }) else { return done() }
+        let a = NSAlert()
+        a.messageText = "Allow Clasp to open your vault"
+        a.informativeText = "Clasp now runs in the macOS App Sandbox, which lets it open only folders you choose. "
+            + "Your vault is still in \(Self.place(v.url)), and nothing has moved. Choose that folder in the next window to keep using it."
+        a.addButton(withTitle: "Choose Folder…")
+        a.addButton(withTitle: "Start a New Vault")
+        a.beginSheetModal(for: window) { [weak self] resp in
+            guard let self else { return }
+            if resp == .alertFirstButtonReturn {
+                self.requestAccess(id) { granted in
+                    if granted { done() } else { self.ensureAccess(id, then: done) }
+                }
+            } else {
+                // A new vault in the app's own container; the old folder and its files stay as they are.
+                if id == VaultLibrary.defaultID { self.library.move(id, to: DataDir().root) } else { self.library.select(VaultLibrary.defaultID) }
+                self.updateTitle()
+                self.settings?.model.refresh()
+                self.ensureAccess(self.library.currentID, then: done)
+            }
+        }
+    }
+
+    /// The Open panel on a vault's folder, so one click on Allow gives Clasp access; remembered as a bookmark.
+    func requestAccess(_ id: String, then done: @escaping (Bool) -> Void) {
+        guard let v = library.vaults.first(where: { $0.id == id }) else { return done(false) }
+        let p = NSOpenPanel()
+        p.message = "Choose the folder of “\(v.name)” so Clasp can open it: the folder that holds clasp.vault."
+        p.prompt = "Allow"
+        p.canChooseDirectories = true
+        p.canChooseFiles = false
+        p.canCreateDirectories = false
+        p.allowsMultipleSelection = false
+        p.directoryURL = v.url
+        p.beginSheetModal(for: settings?.window?.isVisible == true ? settings!.window! : window) { [weak self] resp in
+            guard let self, resp == .OK, let url = p.url else { return done(false) }
+            self.library.move(id, to: url)
+            self.settings?.model.refresh()
+            done(self.library.access(id) == .ok)
+        }
+    }
+
+    /// "Application Support › Clasp": where a folder is, in the words Finder uses.
+    static func place(_ url: URL) -> String {
+        url.standardizedFileURL.pathComponents.suffix(2).joined(separator: " › ")
     }
 
     func vaultsChanged() {

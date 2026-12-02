@@ -69,6 +69,7 @@ final class SettingsModel: ObservableObject {
         keyHint = Dictionary(uniqueKeysWithValues: ["ANTHROPIC_API_KEY", "OPENAI_API_KEY"].compactMap { k in
             env.map { $0[k] }.flatMap { $0.count >= 12 ? (k, "…" + $0.suffix(4)) : nil } })
         baseURL = env?["OPENAI_BASE_URL"] ?? ""
+        allowedProviders = Dictionary(uniqueKeysWithValues: ProviderConsent.shared.allowedNames.map { ($0.id, $0.name) })
     }
 
     func checkOllama() async {
@@ -85,6 +86,19 @@ final class SettingsModel: ObservableObject {
     }
 
     func open(_ id: String) { app?.openVault(id); refresh() }
+
+    func allowAccess(_ id: String) {
+        app?.requestAccess(id) { [weak self] _ in self?.refresh() }
+    }
+
+    /// Cloud providers you allowed to receive your sessions (see ProviderConsent).
+    @Published var allowedProviders: [String: String] = [:]
+    var allowedList: [(id: String, name: String)] { ProviderConsent.shared.allowedNames }
+
+    func withdraw(_ id: String) {
+        ProviderConsent.shared.withdraw(id)
+        refresh()
+    }
 
     func add() { app?.addVault(nil) }
 
@@ -189,10 +203,11 @@ struct VaultRow: View {
     let vault: VaultEntry
     let rename: () -> Void
 
-    enum State { case current, ready, empty, missing }
+    enum State { case current, ready, empty, missing, needsPermission }
 
     var state: State {
         if vault.id == model.currentID { return .current }
+        if model.library?.access(vault.id) == .needsPermission { return .needsPermission }
         var isDir: ObjCBool = false
         guard FileManager.default.fileExists(atPath: vault.path, isDirectory: &isDir), isDir.boolValue else { return .missing }
         return Importer.vaultFile(in: vault.url) == nil ? .empty : .ready
@@ -207,10 +222,16 @@ struct VaultRow: View {
                 .frame(width: 28)
             VStack(alignment: .leading, spacing: 2) {
                 Text(vault.name)
-                Text((vault.path as NSString).abbreviatingWithTildeInPath)
-                    .font(.caption).foregroundStyle(.secondary)
-                    .lineLimit(1).truncationMode(.middle)
-                    .help(vault.path)
+                if state == .needsPermission {
+                    Text("Clasp needs your permission to open this folder")
+                        .font(.caption).foregroundStyle(.orange)
+                        .help(vault.path)
+                } else {
+                    Text((vault.path as NSString).abbreviatingWithTildeInPath)
+                        .font(.caption).foregroundStyle(.secondary)
+                        .lineLimit(1).truncationMode(.middle)
+                        .help(vault.path)
+                }
             }
             Spacer(minLength: 12)
             switch state {
@@ -220,6 +241,8 @@ struct VaultRow: View {
                 Label("Folder not found", systemImage: "exclamationmark.triangle.fill")
                     .labelStyle(.titleAndIcon).symbolRenderingMode(.multicolor)
                     .font(.callout).foregroundStyle(.secondary)
+            case .needsPermission:
+                Button("Allow Access…") { model.allowAccess(vault.id) }
             case .empty, .ready:
                 if state == .empty { Text("New").font(.callout).foregroundStyle(.secondary).help("No vault file yet: Clasp offers to create one.") }
                 Button("Open") { model.open(vault.id) }
@@ -227,7 +250,7 @@ struct VaultRow: View {
             Menu {
                 Button("Rename…", action: rename)
                 Button("Change Folder…") { model.changeFolder(vault.id) }
-                Button("Show in Finder") { model.reveal(vault.id) }.disabled(state == .missing)
+                Button("Show in Finder") { model.reveal(vault.id) }.disabled(state == .missing || state == .needsPermission)
                 if vault.id != VaultLibrary.defaultID {
                     Divider()
                     Button("Remove from List") { model.remove(vault.id) }
@@ -242,10 +265,10 @@ struct VaultRow: View {
         }
         .padding(.vertical, 2)
         .contextMenu {
-            if state != .current { Button("Open") { model.open(vault.id) }.disabled(state == .missing) }
+            if state != .current { Button("Open") { model.open(vault.id) }.disabled(state == .missing || state == .needsPermission) }
             Button("Rename…", action: rename)
             Button("Change Folder…") { model.changeFolder(vault.id) }
-            Button("Show in Finder") { model.reveal(vault.id) }.disabled(state == .missing)
+            Button("Show in Finder") { model.reveal(vault.id) }.disabled(state == .missing || state == .needsPermission)
             if vault.id != VaultLibrary.defaultID { Divider(); Button("Remove from List") { model.remove(vault.id) } }
         }
     }
@@ -284,6 +307,18 @@ struct KeysTab: View {
                 Text("Other provider (OpenAI-compatible)")
             } footer: {
                 note(Text("OpenAI, OpenRouter, Mistral, Groq, LM Studio and others. The key is sent only to this address; changing the address removes it."))
+            }
+            Section {
+                if model.allowedList.isEmpty {
+                    Text("None yet").foregroundStyle(.secondary)
+                }
+                ForEach(model.allowedList, id: \.id) { p in
+                    LabeledContent(p.name) { Button("Withdraw") { model.withdraw(p.id) } }
+                }
+            } header: {
+                Text("Allowed to receive your sessions")
+            } footer: {
+                note(Text("Clasp asks before the first message to each cloud provider. After you withdraw, it asks again before the next one. Models on this Mac never ask."))
             }
             Section {
                 if let f = model.envFile {
