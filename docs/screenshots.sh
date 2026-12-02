@@ -4,7 +4,7 @@
 set -e
 cd "$(dirname "$0")/.."
 tmp=$(mktemp -d)
-sed -e 's#</body>#<script src="demo.js"></script></body>#' -e "s#script-src 'unsafe-inline';#script-src 'unsafe-inline' 'self' file:;#" index.html > "$tmp/demo.html"
+sed -e 's#</body>#<script src="demo.js"></script></body>#' -e "s#script-src \('[^']*'\);#script-src \1 'self' file:;#" index.html > "$tmp/demo.html"
 cp docs/demo.js "$tmp/"
 chrome="/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
 for shot in "chat:theme=dark" "notes:theme=dark&notes=1"; do
