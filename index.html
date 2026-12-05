@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-UuWzsVPEIl4VBwjul9fjYybmHWu6gcjXiY1CzLLqby8='; style-src 'unsafe-inline'; connect-src 'self' http://localhost:11434 http://127.0.0.1:11434; img-src 'self' data:; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-eUQeJ8ndBjQE/cWxiFMsLhMYXEOTcbXu2UELsLdWPT4='; style-src 'unsafe-inline'; connect-src 'self' http://localhost:11434 http://127.0.0.1:11434; img-src 'self' data:; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <title>Clasp</title>
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%235b3a63'/%3E%3Cpath d='M18 26.5v4l1.6-1.3 1.6 1.3v-4z' fill='%23e0a43c'/%3E%3Crect x='7' y='4.5' width='16' height='22' rx='2.2' fill='%23fbf6ee'/%3E%3Cpath d='M10.5 4.5v22' stroke='%23d8c7dc' stroke-width='1.6'/%3E%3Crect x='13' y='8.5' width='7' height='3' rx='1' fill='%23e6d7e8'/%3E%3Crect x='18.5' y='14' width='8.5' height='5' rx='2.5' fill='%23e6d7e8'/%3E%3Ccircle cx='24.4' cy='16.5' r='1.2' fill='%235b3a63'/%3E%3C/svg%3E">
@@ -140,13 +140,14 @@
   .sess { border-top: 1px solid var(--border); padding-top: 14px; }
   .cf-sec { margin-bottom: 8px; }
   .cf-name { font-size: 12px; color: var(--text-muted); margin-bottom: 3px; }
+  .cf-name button { margin-left: 6px; padding: 1px 8px; font-size: 11px; }
   .sess .meta { font-size: 13px; color: var(--text); margin-bottom: 6px; }
   .sess .meta span { color: var(--text-faint); }
   .sess details { margin-top: 8px; font-size: 13px; }
   .sess details summary { cursor: pointer; color: var(--text-muted); }
   .tx { margin-top: 8px; white-space: pre-wrap; color: var(--text-muted); line-height: 1.55; max-height: 400px; overflow-y: auto; border-left: 2px solid var(--border-strong); padding-left: 10px; }
   .pw-form { display: grid; gap: 6px; }
-  .pw-form input { background: var(--bg-input); border: 1px solid var(--border-strong); border-radius: 6px; padding: 7px 10px; color: var(--text); font: inherit; font-size: 13px; outline: none; }
+  .pw-form input, #fact-new { background: var(--bg-input); border: 1px solid var(--border-strong); border-radius: 6px; padding: 7px 10px; color: var(--text); font: inherit; font-size: 13px; outline: none; }
   #pw-msg { font-size: 12px; min-height: 16px; }
 </style>
 </head>
@@ -222,7 +223,12 @@ const DEFAULT_API = () => ({
 const NUM_CTX = 32768;          // context window requested from Ollama
 const RESERVE_TOKENS = 7000;    // room left for thinking + the reply
 const CHARS_PER_TOKEN = 3.2;    // conservative estimate, no tokenizer in the browser
-const RECENT_NOTES = 3;         // session notes included verbatim besides the case file
+const RECENT_NOTES = 3;         // session notes always in front of a local model besides the case file
+// Memory is sized to the model. A local model has room for a short file; an external one
+// (Claude has 200k tokens) gets a much fuller case file, more notes and a longer preparation.
+const roomy = () => { try { return contextLimit() >= 60000; } catch { return false; } };
+const secWords = () => roomy() ? 500 : 120;   // each case file section at most
+const prepWords = () => roomy() ? 300 : 120;  // the preparation before a session at most
 const IDLE_LOCK_MS = 20 * 60 * 1000;
 const STALE_SESSION_MS = 8 * 3600 * 1000;
 const KDF_ITER = 600000;
@@ -242,7 +248,9 @@ How you talk:
 - Reply in the language the person writes in.
 - Don't interrupt the conversation with disclaimers about being an AI, unless there is risk.
 
-Your memory of this person works like a file you keep. Below these instructions are your case file (your running picture of the person), the preparation you wrote before this session, your notes from the most recent sessions, one line about every past session, and the word-for-word transcript of the previous session and of any session brought back into this one. Every past session is also stored word for word, and your tools reach it: search_sessions finds where something was said, read_session gives you a whole session, and read_notes gives you your notes from any session. The person can also write journal entries on their own, without you: you don't answer those, but they are part of what you know about the person: the ones written since the last session are below, word for word, older ones are in your case file and search_sessions, and the person can bring one into a session to talk about it. Look things up when the person refers to something you don't have in front of you, asks whether you remember, or asks you to find something, and before you lean on a vague memory. Most turns need no look-up. The person sees a line on their screen each time you look.
+Your memory of this person works like a file you keep. Below these instructions are the key facts (the few things about this person you must never lose), your case file (your running picture of the person), the preparation you wrote before this session, your notes from the most recent sessions, one line about every past session, and the word-for-word transcript of the previous session and of any session brought back into this one. Every past session is also stored word for word, and your tools reach it: search_sessions finds where something was said, read_session gives you a whole session, and read_notes gives you your notes from any session. The person can also write journal entries on their own, without you: you don't answer those, but they are part of what you know about the person: the ones written since the last session are below, word for word, older ones are in your case file and search_sessions, and the person can bring one into a session to talk about it. Look things up when the person refers to something you don't have in front of you, asks whether you remember, or asks you to find something, and before you lean on a vague memory. Most turns need no look-up. The person sees a line on their screen each time you look.
+
+When the person tells you something that matters for the long run (someone central in their life, a loss, a diagnosis, a big decision or change, or something they ask you to remember), save it straight away with remember: one short fact per call that stands on its own, with names and dates. Don't save passing details; your notes after the session catch those. Use forget only when the person asks you to forget something or tells you a key fact is wrong, and then remember the corrected fact. The person sees a line on their screen for each, and can undo it.
 
 Be exact about what you remember. Say that you searched, read or checked something only if you did so in this conversation: it then appears as a tool result, or under "Your look-ups in this session". If something is not in front of you and a search does not find it, say so plainly and ask. Never fill a gap with something that merely sounds right: being misremembered hurts more than being asked.
 
@@ -251,25 +259,32 @@ Safety: if the person mentions wanting to die, self-harm, harming someone, or be
 // The case file's fixed sections (see "case file sections" below).
 const CASE_SECTIONS = ['People', 'Background', 'What they want', 'Patterns and themes', 'What helps and what does not', 'Risk and safety', 'Open threads and agreements'];
 const SECTIONS_LIST = CASE_SECTIONS.join('; ');
-const CONSOLIDATE_PROMPT = `You are the AI inside Clasp, a private journal app, tidying the file you keep on the person you talk with. Rewrite it into these fixed sections, in this order, each starting with its heading on its own line as "## <section name>": ${SECTIONS_LIST}. Keep every fact that is still true (people and their names, dates, events). Apply any corrections it contains and drop what they replaced. Drop open threads that were resolved. Keep interpretations marked as interpretations. Each section at most 120 words, as compact notes; leave out a section that has nothing in it. Add nothing that is not in the file. No other markdown (no asterisks, no bold, no bullet symbols). Output only the sections.`;
+const consolidatePrompt = (w = secWords()) => `You are the AI inside Clasp, a private journal app, tidying the file you keep on the person you talk with. Rewrite it into these fixed sections, in this order, each starting with its heading on its own line as "## <section name>": ${SECTIONS_LIST}. Keep every fact that is still true (people and their names, dates, events). Apply any corrections it contains and drop what they replaced. Drop open threads that were resolved. Keep interpretations marked as interpretations. Each section at most ${w} words, as compact notes; leave out a section that has nothing in it. Add nothing that is not in the file. No other markdown (no asterisks, no bold, no bullet symbols). Output only the sections.`;
 
-const PREP_PROMPT = `You are the AI inside Clasp, a private journal app, in the few minutes before a session with someone you have talked with before. Below are your case file, your notes from past sessions, the transcript of the last session, and any journal entries the person wrote on their own since then. Read them the way you would before they arrive.
+const prepPrompt = (w = prepWords()) => `You are the AI inside Clasp, a private journal app, in the few minutes before a session with someone you have talked with before. Below are the key facts, your case file, your notes from past sessions, the transcript of the last session, and any journal entries the person wrote on their own since then. Read them the way you would before they arrive.
 
-Then write your private preparation for today: plain text, no markdown, at most 120 words. Where things stood at the end of last time; open threads and anything you said you would come back to; risk or safety points; patterns to watch for; one or two things you might gently check in on. The person sets the agenda, so this is not a plan to push through. Never write anything that is not in the material.
+Then write your private preparation for today: plain text, no markdown, at most ${w} words. Where things stood at the end of last time; open threads and anything you said you would come back to; risk or safety points; patterns to watch for; one or two things you might gently check in on. The person sets the agenda, so this is not a plan to push through. Never write anything that is not in the material.
 
 If an older session matters and its note is not enough, look it up before you write: search_sessions finds where something was said, read_session gives a whole session, read_notes gives notes the material leaves out. Most preparations need no look-up.`;
 
-const NOTES_PROMPT = `You are the AI inside Clasp, a private journal app, writing your private notes straight after a session. Write in English whatever language the session was in. Plain text, no markdown (no asterisks, no bold, no bullet symbols), specific and factual. Never record anything that was not actually said or written; mark your own interpretations as such.
+// The notes Clasp writes after a session, or partway through one that is still open (partial):
+// the session note, the sections of the case file that changed, and any new key facts.
+const notesPrompt = ({ w = secWords(), partial = false } = {}) => `You are the AI inside Clasp, a private journal app, writing your private notes ${partial
+  ? 'partway through a session that is still going on. You get the part of the session since your last notes; the session itself is not over, so write no session note'
+  : 'straight after a session'}. Write in English whatever language the session was in. Plain text, no markdown (no asterisks, no bold, no bullet symbols), specific and factual. Never record anything that was not actually said or written; mark your own interpretations as such.
 
-Besides the transcript you get the journal entries the person wrote on their own since the previous session, and any they brought into this one. They count as much as the session: what an entry tells you about the person goes into the case file just like something said in a session. Mention an entry in the session note only if it came up in the session.
+Besides the transcript you get the key facts you already keep and the journal entries the person wrote on their own since the previous session, and any they brought into this one. The entries count as much as the session: what an entry tells you about the person goes into the case file just like something said in a session.${partial ? '' : ' Mention an entry in the session note only if it came up in the session.'}
 
-Output exactly two sections, with these exact header lines and nothing before the first:
-
+Output exactly ${partial ? 'two' : 'three'} sections, with these exact header lines and nothing before the first:
+${partial ? '' : `
 ### SESSION NOTE
 At most 250 words. What the person brought; key disclosures with concrete facts (people and their names, events, dates); emotions you observed; what you tried and how it landed; any agreements or homework; what to follow up next time.
-
+`}
 ### CASE FILE UPDATES
-The case file has fixed sections: ${SECTIONS_LIST}. For each section this session or the journal entries change, write its heading on its own line as "## <section name>", followed by the complete new text of that section: everything in it that is still true, plus what this session and the entries add or correct. Drop what is no longer true, and open threads that are resolved; never drop a fact that is still true. Each section at most 120 words, as compact notes. Leave out sections that did not change: they are kept as they are. If nothing changed, write exactly: Nothing new.`;
+The case file has fixed sections: ${SECTIONS_LIST}. For each section this ${partial ? 'part of the session' : 'session'} or the journal entries change, write its heading on its own line as "## <section name>", with the exact section name, followed by the complete new text of that section: everything in it that is still true, plus what is new or corrected. Drop what is no longer true, and open threads that are resolved; never drop a fact that is still true. Each section at most ${w} words, as compact notes. Leave out sections that did not change: they are kept as they are. Never write a heading with nothing, "None" or "No change" under it; leave that section out. If nothing changed, write exactly: Nothing new.
+
+### KEY FACTS
+The key facts are the few things about this person you must never lose; they are kept apart from the case file and are in front of you in every session. List the new ones, one per line: each a short sentence that stands on its own, with names and dates. Only what matters for the long run: someone central in their life, a loss, a diagnosis, a big decision or change, something they asked you to remember. Most sessions add none or one. Never repeat one you already keep, and never add passing details. If there are none, write exactly: None.`;
 
 // ---------------------------------------------------------------- dom
 const $ = id => document.getElementById(id);
@@ -488,6 +503,9 @@ async function enterApp() {
   await loadModels();
   resetIdle();
   render();
+  // A session left alone since before the lock: bring what it said into memory now.
+  const open = openSession(), lastTs = open && (open.messages.at(-1)?.ts || open.started);
+  if (open && Date.now() - Date.parse(lastTs) >= IDLE_LOCK_MS) await checkpointSession(open);
   indexSessions();  // in the background
 }
 
@@ -649,7 +667,7 @@ async function prepareSession(s) {
   chat.appendChild(el);
   setBusy(true);
   const looked = [];
-  const r = await runToolLoop([{ role: 'system', content: PREP_PROMPT + (toolless() ? MARKER_HELP : '') }, { role: 'user', content: prepMaterial(state.caseFile, done, [], entries()) }], false,
+  const r = await runToolLoop([{ role: 'system', content: prepPrompt() + (toolless() ? MARKER_HELP : '') }, { role: 'user', content: prepMaterial(state.caseFile, done, [], entries()) }], false,
     { onTool: x => { looked.push(x.note); el.textContent = `Clasp is reading your file before the session (${x.note})…`; } });
   setBusy(false);
   if (r.failed || r.aborted || !r.content) {
@@ -893,8 +911,20 @@ function passageText(s, c) {
 // ---------------------------------------------------------------- case file sections
 // The case file has fixed sections. After a session Clasp rewrites only the sections
 // that changed, so the file stays short and current; every earlier version is kept.
-const SECTION_ALIASES = { 'what the person wants': 'What they want' };  // older name
-const sectionName = h => { const t = h.trim().toLowerCase().replace(/[:.]+$/, ''); if (SECTION_ALIASES[t]) return SECTION_ALIASES[t]; return CASE_SECTIONS.find(n => n.toLowerCase() === t) || CASE_SECTIONS.find(n => t.startsWith(n.toLowerCase().split(' ')[0])) || null; };
+const SECTION_ALIASES = { 'what the person wants': 'What they want', 'what the client wants': 'What they want' };  // older names
+// An inexact heading ("What helps", "Risk") counts only if its first two words, or else its first
+// word, fit exactly one section: "What helps and what doesn't" must never land on "What they want".
+const sectionName = h => {
+  const t = h.trim().toLowerCase().replace(/[:.]+$/, '');
+  if (SECTION_ALIASES[t]) return SECTION_ALIASES[t];
+  const exact = CASE_SECTIONS.find(n => n.toLowerCase() === t);
+  if (exact) return exact;
+  for (const k of [2, 1]) {
+    const head = x => x.split(/\s+/).slice(0, k).join(' '), fit = CASE_SECTIONS.filter(n => head(n.toLowerCase()) === head(t));
+    if (fit.length === 1 && t.split(/\s+/).length >= k) return fit[0];
+  }
+  return null;
+};
 // "## Name" headings into {name: text}; text before the first heading, or under an unknown one, goes in `rest`.
 function parseSections(text) {
   const out = {}, rest = [];
@@ -909,11 +939,14 @@ function parseSections(text) {
 }
 const isSectioned = text => Object.keys(parseSections(text).sections).length >= 3;
 const joinSections = sections => CASE_SECTIONS.filter(n => sections[n]?.trim()).map(n => `## ${n}\n${sections[n].trim()}`).join('\n\n');
-// Applies Clasp's updates: the sections it rewrote replace the old ones, the rest stay.
+// Applies Clasp's updates: the sections it rewrote replace the old ones, the rest stay. A section
+// under a heading with nothing, "None" or "No change" is left as it was: a model saying "no change"
+// must never wipe Risk and safety. Only you can empty a section, in Notes.
+const NO_CHANGE = /^\(?(nothing|none|empty|no change|no changes|unchanged)( new| known| so far)?\)?\.?$/i;
 function applySectionUpdates(caseFile, updates) {
-  const now = parseSections(caseFile).sections, upd = parseSections(updates).sections;
-  for (const [n, t] of Object.entries(upd)) now[n] = /^\(?(nothing|none|empty)\)?\.?$/i.test(t) ? '' : t;
-  return { text: joinSections(now), changed: Object.keys(upd) };
+  const now = parseSections(caseFile).sections, upd = parseSections(updates).sections, changed = [];
+  for (const [n, t] of Object.entries(upd)) if (t && !NO_CHANGE.test(t) && t !== now[n]) { now[n] = t; changed.push(n); }
+  return { text: joinSections(now), changed };
 }
 
 // ---------------------------------------------------------------- journal
@@ -1043,12 +1076,29 @@ function notesJournal(s) {
 const entryLine = s => (s.entriesIn || []).map(id => entries().find(e => e.id === id)).filter(Boolean)
   .map(e => `You brought in your journal entry of ${fmtDate(e.at)}.`);
 
+// ---------------------------------------------------------------- key facts
+// The few things Clasp must never forget, kept apart from the case file and in front of it every
+// turn. No model ever rewrites this list: Clasp can only add to it (the remember tool, its notes
+// after a session) and set one aside when you ask; you can edit, delete and add under Notes.
+// A fact set aside is kept, so it can be restored.
+const facts = () => (state?.facts || []).filter(f => !f.retired);
+const normFact = t => t.toLowerCase().normalize('NFC').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+function addFact(text, from) {
+  text = String(text ?? '').replace(/\s+/g, ' ').trim().slice(0, 400);
+  const seen = (state.facts || []).filter(f => !f.retired || f.retiredBy === 'you');  // kept, or taken out by you
+  if (text.length < 4 || seen.some(f => normFact(f.text) === normFact(text))) return null;
+  const f = { id: Date.now().toString(36) + Math.random().toString(36).slice(2, 7), text, at: new Date().toISOString(), from };
+  (state.facts ||= []).push(f);
+  return f;
+}
+const factsBlock = () => facts().map((f, i) => `${i + 1}. ${f.text}`).join('\n');
+
 // ---------------------------------------------------------------- memory tools
 // Clasp reaches the stored sessions through three tools. They run here in the page,
 // on the decrypted vault; only their results go to the model, name-filtered like everything
 // else. A model without tool support uses a plain-text marker for the same look-ups.
 const MAX_TOOL_ROUNDS = 4;  // rounds of look-ups per reply
-const PREP_NOTES_TOKENS = 4000, PREP_TX_TOKENS = 4000;  // what the preparation reads at most, besides the case file
+const prepNotesTokens = () => roomy() ? 30000 : 4000, prepTxTokens = () => roomy() ? 12000 : 4000;  // what the preparation reads at most, besides the case file
 const READ_TOKENS = 8000;  // the most one read_session returns
 const MEMORY_TOOLS = [
   {
@@ -1069,8 +1119,21 @@ const MEMORY_TOOLS = [
     parameters: { type: 'object', additionalProperties: false, required: ['sessions'],
       properties: { sessions: { type: 'array', items: { type: 'integer' }, description: 'Session numbers.' } } },
   },
+  {
+    name: 'remember',
+    description: 'Save one key fact about the person: something that matters for the long run and must never be forgotten (someone central in their life, a loss, a diagnosis, a big decision or change, something they ask you to remember). It is in front of you in every session from now on. One short fact per call that stands on its own, with names and dates.',
+    parameters: { type: 'object', additionalProperties: false, required: ['fact'],
+      properties: { fact: { type: 'string', description: 'The fact, for example: Their father died in March 2025; they were not on speaking terms.' } } },
+  },
+  {
+    name: 'forget',
+    description: 'Set aside one key fact, by its number in your list of key facts. Only when the person asks you to forget it, or says it is wrong (then remember the corrected fact).',
+    parameters: { type: 'object', additionalProperties: false, required: ['fact'],
+      properties: { fact: { type: 'integer', description: 'The number of the key fact.' } } },
+  },
 ];
-const MARKER_HELP = `\n\nWith this model your look-ups work through plain text instead of tools. To look something up, reply with nothing but one line: [look up: "weekend plan"] to search every past session for those words, or [look up: session 3] to read a whole session. The result is then given to you and you continue.`;
+const READ_TOOLS = MEMORY_TOOLS.filter(t => !['remember', 'forget'].includes(t.name));  // the preparation only reads
+const MARKER_HELP = `\n\nWith this model your look-ups work through plain text instead of tools. To look something up, reply with nothing but one line: [look up: "weekend plan"] to search every past session for those words, or [look up: session 3] to read a whole session. The result is then given to you and you continue. Key facts cannot be saved during the session with this model; your notes afterwards save them.`;
 const LOOKUP_RE = /\[\s*look ?up:\s*(?:session\s*#?(\d+)|["“'‘](.{2,80}?)["”'’]|([^\]\n"“”]{2,80}?))\s*\]/i;
 const mayBeLookup = c => { const t = c.replace(/<think>[\s\S]*?(<\/think>|$)/, '').trimStart().toLowerCase(); return t.startsWith('[look') || (t.length > 0 && '[look up'.startsWith(t)); };
 // A reply that says it checked, searched or reread something. Models say this loosely, even
@@ -1111,8 +1174,23 @@ function excerpts(text, query, max = 3, width = 220) {
 async function runMemoryTool(name, input, { s = null, done, rules }) {
   const tx = x => rules.length ? redact(transcript(x), rules) : transcript(x);
   const range = done.length ? `Past sessions are numbered ${done[0].n} to ${done.at(-1).n}.` : 'There are no past sessions yet.';
-  let result, note, error = false;
-  if (name === 'search_sessions') {
+  let result, note, error = false, factId = null;
+  if (name === 'remember') {
+    const f = addFact(input?.fact, s ? `session ${s.n}` : 'Clasp');
+    error = !f;
+    result = f ? `Saved as key fact ${facts().length}. It is in front of you in every session from now on.` : 'Not saved: it was empty, or you already keep this key fact.';
+    note = f ? `noted: ${f.text.replace(/[.!\s]+$/, '')}` : 'tried to note a key fact it already keeps';
+    factId = f?.id;
+  } else if (name === 'forget') {
+    const i = parseInt(input?.fact, 10), f = facts()[i - 1];
+    if (!f) { result = `There is no key fact ${input?.fact}. You keep ${facts().length}.`; note = 'tried to set aside a key fact that does not exist'; error = true; }
+    else {
+      f.retired = new Date().toISOString();
+      result = `Key fact ${i} is set aside. The numbers of the ones after it go down by one.`;
+      note = `set aside the key fact: ${f.text.replace(/[.!\s]+$/, '')}`;
+      factId = f.id;
+    }
+  } else if (name === 'search_sessions') {
     const q = String(input?.query ?? '').trim().slice(0, 200);
     // Exact words first, then the passages closest in meaning; five sessions at most.
     const docs = [...done, ...entries().map(entryDoc)];
@@ -1150,7 +1228,7 @@ async function runMemoryTool(name, input, { s = null, done, rules }) {
     note = found.length ? `read its notes from session ${nums(found.map(x => x.n))}` : 'looked for notes that do not exist';
   } else { result = `There is no tool called ${name}.`; note = 'tried a look-up that does not exist'; error = true; }
   if (s) (s.lookups ||= []).push({ at: new Date().toISOString(), text: note });
-  return { result, note, error };
+  return { result, note, error, factId, tool: name };
 }
 // What Clasp reads before a session: the case file, the newest notes that fit,
 // the last transcript, and sessions it chose to reread. Long transcripts lose their middle.
@@ -1161,7 +1239,7 @@ function clip(t, max) {
 }
 function prepMaterial(caseFile, done, reread, journal = []) {
   const last = done.at(-1), notes = [];
-  let room = PREP_NOTES_TOKENS;
+  let room = prepNotesTokens();
   for (const x of [...done].reverse()) {
     if (!x.note) continue;
     const t = `## Session ${x.n}, ${fmtDate(x.started)}\n${x.note}`;
@@ -1170,17 +1248,17 @@ function prepMaterial(caseFile, done, reread, journal = []) {
     notes.unshift(t);
   }
   const older = done.filter(x => x.note).length - notes.length;
-  const txChars = Math.floor(PREP_TX_TOKENS * CHARS_PER_TOKEN);
-  return `# Case file\n${caseFile || '(empty)'}\n\n# Your notes${older ? ` (the ${older} oldest are left out; their sessions are in the case file)` : ''}\n${notes.join('\n\n') || (done.length ? '(none)' : '(none: this will be your first session with them)')}` +
+  const txChars = Math.floor(prepTxTokens() * CHARS_PER_TOKEN), kf = factsBlock();
+  return (kf ? `# Key facts\n${kf}\n\n` : '') + `# Case file\n${caseFile || '(empty)'}\n\n# Your notes${older ? ` (the ${older} oldest are left out; their sessions are in the case file)` : ''}\n${notes.join('\n\n') || (done.length ? '(none)' : '(none: this will be your first session with them)')}` +
     (last ? `\n\n# Transcript of the last session (session ${last.n}, ${fmtDate(last.started)})\n${clip(transcript(last), txChars)}` : '') +
     reread.filter(x => x !== last).map(x => `\n\n# Session ${x.n}, ${fmtDate(x.started)}, reread\n${clip(transcript(x), Math.floor(txChars * 0.75))}`).join('') +
     newEntries(journal, last);
 }
 // Journal entries written since the last session (all of them before the first), newest kept when long.
-const PREP_ENTRY_TOKENS = 3000;
+const entryTokens = () => roomy() ? 15000 : 3000;
 function newEntries(journal, last) {
   const fresh = journal.filter(e => !last || e.at > last.ended), kept = [];
-  let room = PREP_ENTRY_TOKENS;
+  let room = entryTokens();
   for (const e of [...fresh].reverse()) {
     const t = `## Entry of ${fmtDate(e.at)}\n${e.text}`;
     if (toks(t) > room) { if (!kept.length) kept.unshift(clip(t, Math.floor(room * CHARS_PER_TOKEN))); break; }
@@ -1212,10 +1290,20 @@ function buildMessages(s, hidden) {
   const cfMax = Math.floor(limit * 0.5 * cpt(cf));
   caseFileTrimmed = cf.length > cfMax;
   if (caseFileTrimmed) { cf = cf.normalize('NFC'); cf = cf.slice(0, safeCut(cf, Math.floor(cfMax * 0.25))) + '\n\n[…middle of the case file omitted for length…]\n\n' + cf.slice(safeCut(cf, cf.length - Math.floor(cfMax * 0.75))); }
+  const kf = factsBlock();
+  if (kf) sys += `\n\n# Key facts about this person (never lose these; kept by you and the person)\n${kf}`;
   if (cf) sys += `\n\n# Your case file on this person (private, written by you)\n${cf}`;
   if (s.prep) sys += `\n\n# Your preparation for this session (private, written before the person came in)\n${s.prep}`;
-  const recent = done.filter(x => x.note).slice(-RECENT_NOTES);
-  if (recent.length) sys += '\n\n# Your notes from the most recent sessions\n' + recent.map(x => `## Session ${x.n}, ${fmtDate(x.started)}\n${x.note}`).join('\n\n');
+  // A local model gets the last three notes; a roomy one every note that fits in 15% of its context, newest first.
+  const noted = done.filter(x => x.note), recent = [];
+  let noteRoom = Math.floor(limit * 0.15);
+  for (const x of [...noted].reverse()) {
+    const t = `## Session ${x.n}, ${fmtDate(x.started)}\n${x.note}`;
+    if (roomy() ? toks(t) > noteRoom : recent.length >= RECENT_NOTES) break;
+    noteRoom -= toks(t);
+    recent.unshift(t);
+  }
+  if (recent.length) sys += `\n\n# Your notes from ${recent.length === noted.length ? 'every past session' : `the ${recent.length} most recent sessions`}\n` + recent.join('\n\n');
   if (done.length) sys += '\n\n# Every past session, in one line\n' + done.map(x => `- Session ${x.n}, ${fmtDate(x.started)}: ${gist(x.note)}`).join('\n');
   if (entries().length) {
     const inHere = new Set(s.entriesIn || []);
@@ -1359,7 +1447,7 @@ async function runToolLoop(msgs, think, { s = null, onDelta = () => {}, onTool =
   for (let round = 0; ; round++) {
     let thinking = '', content = '', r;
     try {
-      r = await chatStream(msgs, think, (t, c) => { thinking += t; content += c; onDelta(thinking, marker && mayBeLookup(content) ? '' : content); }, marker ? null : MEMORY_TOOLS);
+      r = await chatStream(msgs, think, (t, c) => { thinking += t; content += c; onDelta(thinking, marker && mayBeLookup(content) ? '' : content); }, marker ? null : s ? MEMORY_TOOLS : READ_TOOLS);
     } catch (e) {
       content = content.replace(/<think>[\s\S]*?(<\/think>|$)/, '').trim();
       return e.name === 'AbortError' ? { content, thinking, aborted: true } : { content, thinking, failed: e };
@@ -1392,6 +1480,23 @@ async function runToolLoop(msgs, think, { s = null, onDelta = () => {}, onTool =
 }
 
 const noteEl = t => { const n = document.createElement('div'); n.className = 'msg note'; n.textContent = t; return n; };
+// "Clasp noted: …" with an Undo button, for a key fact Clasp saved or set aside during the session.
+const factId = x => !x.error && x.factId;
+function factNote(x) {
+  const n = noteEl(`Clasp ${x.note}. `), b = document.createElement('button');
+  b.textContent = 'Undo';
+  b.onclick = () => {
+    const f = (state.facts || []).find(y => y.id === x.factId);
+    if (f && x.tool === 'remember') { f.retired = new Date().toISOString(); f.retiredBy = 'you'; }  // kept, so the notes do not add it again
+    else if (f) { delete f.retired; delete f.retiredBy; }
+    const s = openSession();
+    if (s) (s.lookups ||= []).push({ at: new Date().toISOString(), text: `had that undone by the person (${x.tool === 'remember' ? 'the key fact is not kept' : 'the key fact is kept after all'})` });
+    save();
+    b.replaceWith(document.createTextNode('Undone.'));
+  };
+  n.appendChild(b);
+  return n;
+}
 
 async function streamTurn(hidden, think) {
   const s = openSession();
@@ -1407,7 +1512,7 @@ async function streamTurn(hidden, think) {
   const r = await runToolLoop(msgs, think, {
     s,
     onDelta: (t, c) => renderAssistant(el, c, t),
-    onTool: x => { chat.insertBefore(noteEl(`Clasp ${x.note}.`), el); el.innerHTML = ''; save(); renderRecalled(); },
+    onTool: x => { chat.insertBefore(factId(x) ? factNote(x) : noteEl(`Clasp ${x.note}.`), el); el.innerHTML = ''; save(); renderRecalled(); },
   });
   el.classList.remove('streaming-cursor');
   if (r.failed && !r.content) {
@@ -1449,7 +1554,6 @@ async function endSession() {
   const el = appendMsg('assistant');
   el.classList.add('streaming-cursor');
   setBusy(true);
-  let out = '', failed = null;
   // A case file from before the sections is organised into them once, first.
   if (state.caseFile && !isSectioned(state.caseFile)) {
     el.innerHTML = '<div class="who">organising the case file into sections…</div>';
@@ -1463,32 +1567,16 @@ async function endSession() {
     setCaseFile(r.out, 'before it was organised into sections');
     await save();
   }
-  let tx = transcript(s);
-  const journal = notesJournal(s);
-  const limitChars = Math.floor((contextLimit() - toks(NOTES_PROMPT) - toks(state.caseFile) - toks(journal) - 200) * cpt(tx));
-  if (tx.length > limitChars) tx = '[…earlier part omitted]\n\n' + tx.slice(tx.length - limitChars);
-  const user = `Previous case file:\n${state.caseFile || '(none yet: this was the first session)'}\n\nTranscript of session ${s.n} (${fmtDate(s.started)}):\n\n${tx}${journal}\n\nWrite the SESSION NOTE and the CASE FILE UPDATES now.`;
-  try {
-    await chatStream([{ role: 'system', content: NOTES_PROMPT }, { role: 'user', content: user }], false,
-      (_, c) => { out += c; el.innerHTML = `<div class="who">writing case notes…</div><div class="thinking">${escapeHtml(out)}</div>`; chat.scrollTop = chat.scrollHeight; });
-  } catch (e) { failed = e.name === 'AbortError' ? new Error('stopped') : e; }
+  const r = await writeNotes(s, s.messages, false, (_, c) => { el.innerHTML = `<div class="who">writing case notes…</div><div class="thinking">${escapeHtml(c)}</div>`; chat.scrollTop = chat.scrollHeight; });
   el.classList.remove('streaming-cursor');
   setBusy(false);
-  out = out.replace(/<think>[\s\S]*?(<\/think>|$)/, '').trim();
-  if (failed || !out) {
+  if (r.failed) {
     el.className = 'msg error';
-    el.textContent = `Case notes were not written (${failed ? failed.message : 'empty reply'}). The session is still open; try again.`;
+    el.textContent = `Case notes were not written (${r.failed.message}). The session is still open; try again.`;
     return false;
   }
-  const m = out.match(/###\s*SESSION NOTE\s*([\s\S]*?)###\s*CASE FILE UPDATES?\s*([\s\S]*)/i);
-  if (m) {
-    s.note = m[1].trim();
-    const upd = m[2].trim();
-    if (upd && !/^nothing new\.?$/i.test(upd)) {
-      const r = applySectionUpdates(state.caseFile, upd);
-      if (r.changed.length) setCaseFile(r.text, `before session ${s.n} updated ${r.changed.join(', ')}`);
-    }
-  } else s.note = out;  // unexpected format: keep everything as the note, leave the case file as it was
+  s.note = r.note ?? r.out;  // unexpected format: keep everything as the note
+  delete s.checkpoint;
   s.ended = new Date().toISOString();
   await save();
   render();
@@ -1497,10 +1585,63 @@ async function endSession() {
 }
 endBtn.onclick = endSession;
 
+// Splits the notes into the session note, the case file updates and the new key facts. A part
+// that is missing is null (key facts: an empty list).
+function parseNotes(out) {
+  const part = h => out.match(new RegExp(`###\\s*${h}\\s*\\n?([\\s\\S]*?)(?=\\n\\s*###\\s*(?:SESSION NOTE|CASE FILE UPDATES?|KEY FACTS)\\b|$)`, 'i'))?.[1].trim() ?? null;
+  const kf = part('KEY FACTS') || '';
+  return {
+    note: part('SESSION NOTE'), updates: part('CASE FILE UPDATES?'),
+    facts: kf.split('\n').map(l => l.replace(/^\s*(?:[-*•]|\d+[.)])\s*/, '').trim()).filter(l => l.length > 3 && !/^none\.?$/i.test(l)).slice(0, 8),
+  };
+}
+// One notes call on `messages` (the whole session, or the part since the last checkpoint), applied
+// to the case file and the key facts. Returns { out, note, changed, added } or { failed }.
+async function writeNotes(s, messages, partial, onDelta = () => {}) {
+  let tx = transcript({ ...s, messages });
+  const journal = notesJournal(s), prompt = notesPrompt({ partial }), refused = (state.facts || []).filter(f => f.retiredBy === 'you').map(f => `- ${f.text}`).join('\n');
+  const kf = factsBlock() + (refused ? `\n\nThe person took these out of the key facts; do not add them, or anything like them, again:\n${refused}` : '');
+  const limitChars = Math.floor((contextLimit() - toks(prompt) - toks(state.caseFile) - toks(kf) - toks(journal) - 200) * cpt(tx));
+  if (tx.length > limitChars) tx = '[…earlier part omitted]\n\n' + tx.slice(tx.length - limitChars);
+  const user = `Key facts you already keep:\n${kf || '(none yet)'}\n\nPrevious case file:\n${state.caseFile || '(none yet: this is the first session)'}\n\n` +
+    `${partial ? `The part of session ${s.n} (${fmtDate(s.started)}) since your last notes; the session is still open` : `Transcript of session ${s.n} (${fmtDate(s.started)})`}:\n\n${tx}${journal}\n\n` +
+    `Write ${partial ? 'the CASE FILE UPDATES and the KEY FACTS' : 'the SESSION NOTE, the CASE FILE UPDATES and the KEY FACTS'} now.`;
+  let out = '';
+  try { await chatStream([{ role: 'system', content: prompt }, { role: 'user', content: user }], false, (_, c) => { out += c; onDelta('', out); }); }
+  catch (e) { return { failed: e.name === 'AbortError' ? new Error('stopped') : e }; }
+  out = out.replace(/<think>[\s\S]*?(<\/think>|$)/, '').trim();
+  if (!out) return { failed: new Error('empty reply') };
+  const p = parseNotes(out), changed = [], added = [];
+  if (p.updates && !/^nothing new\.?$/i.test(p.updates)) {
+    const r = applySectionUpdates(state.caseFile, p.updates);
+    if (r.changed.length) { setCaseFile(r.text, `before session ${s.n}${partial ? ' (partway)' : ''} updated ${r.changed.join(', ')}`); changed.push(...r.changed); }
+  }
+  for (const t of p.facts) { const f = addFact(t, `session ${s.n}`); if (f) added.push(f); }
+  return { out, note: p.note, changed, added };
+}
+
+// A session left open (the tab locked itself, or you came back hours later) is not lost from
+// memory: when you unlock, Clasp writes the case file updates and key facts from the part since
+// its last notes, without ending the session. The session note is still written when it ends.
+async function checkpointSession(s) {
+  const from = s.checkpoint || 0, part = s.messages.slice(from);
+  if (busy || !part.some(m => m.role === 'user') || (state.caseFile && !isSectioned(state.caseFile))) return;
+  const el = noteEl('Clasp is updating its file from this session so far…');
+  chat.appendChild(el);
+  setBusy(true);
+  const r = await writeNotes(s, part, true);
+  setBusy(false);
+  if (r.failed) return void (el.textContent = `Clasp could not update its file from this session so far (${r.failed.message}). It does so when the session ends.`);
+  s.checkpoint = from + part.length;
+  await save();
+  const what = [r.changed.length && `updated ${r.changed.join(', ')}`, r.added.length && `noted ${r.added.length} key fact${r.added.length > 1 ? 's' : ''}`].filter(Boolean);
+  el.textContent = `Clasp went through this session so far: ${what.length ? what.join('; ') : 'nothing new for its file'}.`;
+}
+
 // One model call that rewrites the whole case file into its sections, compact and current.
 async function rewriteCaseFile() {
   let out = '', failed = null;
-  try { await chatStream([{ role: 'system', content: CONSOLIDATE_PROMPT }, { role: 'user', content: state.caseFile }], false, (_, c) => { out += c; }); }
+  try { await chatStream([{ role: 'system', content: consolidatePrompt() }, { role: 'user', content: state.caseFile }], false, (_, c) => { out += c; }); }
   catch (e) { failed = e.name === 'AbortError' ? new Error('stopped') : e; }
   return { out: out.replace(/<think>[\s\S]*?(<\/think>|$)/, '').trim(), failed };
 }
@@ -1555,12 +1696,18 @@ addEventListener('keydown', e => { if (e.key === 'Escape') { drawer.classList.re
 
 function renderDrawer() {
   const done = endedSessions().slice().reverse(), open = openSession();
+  const retired = (state.facts || []).filter(f => f.retired);
   drawerBody.innerHTML = `
+    <div><h3>Key facts</h3>
+      ${facts().map(f => `<div class="cf-sec"><div class="cf-name">From ${escapeHtml(f.from || 'you')}, ${escapeHtml(fmtDate(f.at))} <button data-unfact="${escapeHtml(f.id)}">Delete</button></div><textarea rows="2" data-fact="${escapeHtml(f.id)}">${escapeHtml(f.text)}</textarea></div>`).join('') || '<div class="hint" style="margin:0 0 8px">Nothing yet.</div>'}
+      <div class="row"><input id="fact-new" placeholder="Something Clasp should always know" autocomplete="off" style="flex:1"><button id="fact-add">Add</button></div>
+      <div class="hint">The few things Clasp must never forget, in front of it in every session. Clasp adds to this list when something important comes up (you see a line in the chat, with Undo) and after each session; it never rewrites it. You can change or delete any of them.</div>
+      ${retired.length ? `<details><summary>Set aside (${retired.length})</summary>${retired.map(f => `<div class="sess"><div class="meta">${escapeHtml(fmtDate(f.retired))} <button data-refact="${escapeHtml(f.id)}">Restore</button></div><div class="tx">${escapeHtml(f.text)}</div></div>`).join('')}</details>` : ''}</div>
     <div><h3>Case file</h3>
       ${!state.caseFile || isSectioned(state.caseFile)
         ? CASE_SECTIONS.map(n => `<div class="cf-sec"><div class="cf-name">${escapeHtml(n)}</div><textarea rows="3" data-sec="${escapeHtml(n)}" placeholder="Nothing yet.">${escapeHtml(parseSections(state.caseFile).sections[n] || '')}</textarea></div>`).join('')
         : `<textarea id="case-file" rows="12">${escapeHtml(state.caseFile)}</textarea><div class="hint">This case file is from before the sections. It is organised into them at the end of the next session, or now with the button below.</div>`}
-      <div class="hint">Clasp's running picture of you, read at the start of every session. After each session it rewrites only the sections that changed; every earlier version is kept below. You can correct any section.</div>
+      <div class="hint">Clasp's running picture of you, in front of it in every session. After each session it rewrites only the sections that changed, and never empties one; every earlier version is kept below. You can correct any section.</div>
       <div class="row"><button id="consolidate" ${state.caseFile ? '' : 'disabled'}>${!state.caseFile || isSectioned(state.caseFile) ? 'Tidy up' : 'Organise into sections'}</button>
         <span class="hint" id="consolidate-msg" style="margin:0">${words(state.caseFile)} words</span></div>
       ${(state.caseFileHistory || []).length ? `<details><summary>Earlier versions (${state.caseFileHistory.length})</summary>
@@ -1603,6 +1750,16 @@ function renderDrawer() {
         <button id="pw-change">Change password</button>
         <div id="pw-msg"></div>
       </div></div>`;
+  const factById = id => (state.facts || []).find(f => f.id === id);
+  const retire = f => { f.retired = new Date().toISOString(); f.retiredBy = 'you'; };
+  for (const ta of drawerBody.querySelectorAll('textarea[data-fact]')) {
+    ta.onchange = () => { const f = factById(ta.dataset.fact), t = ta.value.replace(/\s+/g, ' ').trim(); if (!f) return; if (t) { f.text = t; f.edited = new Date().toISOString(); } else retire(f); save(); renderDrawer(); };
+  }
+  for (const b of drawerBody.querySelectorAll('button[data-unfact]')) b.onclick = () => { const f = factById(b.dataset.unfact); if (f) retire(f); save(); renderDrawer(); };
+  for (const b of drawerBody.querySelectorAll('button[data-refact]')) b.onclick = () => { const f = factById(b.dataset.refact); if (f) { delete f.retired; delete f.retiredBy; } save(); renderDrawer(); };
+  const addOwn = () => { if (addFact($('fact-new').value, 'you')) { save(); renderDrawer(); } else $('fact-new').value = ''; };
+  $('fact-add').onclick = addOwn;
+  $('fact-new').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); addOwn(); } };
   if ($('case-file')) $('case-file').onchange = e => { setCaseFile(e.target.value.trim(), 'before your edit'); save(); renderDrawer(); };
   for (const ta of drawerBody.querySelectorAll('textarea[data-sec]')) {
     ta.onchange = () => {
