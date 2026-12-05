@@ -28,7 +28,7 @@ const ctx = vm.createContext({
 });
 vm.runInContext(script + `
 ;globalThis.T = { redact, redactRules, privacyNote, toks, cpt, formatMarkdown, words, hostOf,
-  recallBlock, recalledSessions, buildMessages, transcript, searchSessions, runMemoryTool, toProvider, excerpts, CLAIM_RE, passages, packVec, unpackVec, cosine, nearest, passageText, parseSections, joinSections, applySectionUpdates, isSectioned, CASE_SECTIONS, CONSOLIDATE_PROMPT, NOTES_PROMPT, CLASP_PROMPT, entryDoc, newEntries, notesJournal, journalTree,
+  recallBlock, recalledSessions, buildMessages, transcript, searchSessions, runMemoryTool, toProvider, excerpts, CLAIM_RE, passages, packVec, unpackVec, cosine, nearest, passageText, parseSections, joinSections, applySectionUpdates, isSectioned, CASE_SECTIONS, consolidatePrompt, notesPrompt, prepPrompt, parseNotes, addFact, facts, factsBlock, styles, stylesBlock, sectionName, secWords, CLASP_PROMPT, MEMORY_TOOLS, READ_TOOLS, entryDoc, newEntries, notesJournal, journalTree,
   setEmbed: f => { embed = f; }, isCloud, safeCut, gist, mayBeLookup, LOOKUP_RE, prepMaterial, clip,
   setRedact: text => { state = { settings: { redact: text } }; },
   setState: st => { state = st; } };`, ctx);
@@ -217,7 +217,7 @@ assert.equal(T.clip('abc', 10), 'abc');
 T.setState({ settings: { api, redact: '' }, caseFile: 'cf', sessions: [sess(1, 5), { ...sess(2, 5, false), prep: 'PREP-NOTE check in on sleep' }] });
 sys = T.buildMessages({ ...sess(2, 5, false), prep: 'PREP-NOTE check in on sleep' }, null)[0].content;
 assert.ok(sys.includes('# Your preparation for this session') && sys.includes('PREP-NOTE'));
-assert.ok(sys.indexOf('PREP-NOTE') < sys.indexOf('# Your notes from the most recent sessions'));
+assert.ok(sys.indexOf('PREP-NOTE') < sys.indexOf('# Your notes from '));
 
 // claimed look-ups are recognised; plain mentions of notes or memory are not
 for (const c of ['I checked back to our first session.', "I've looked it up: you said nine.", 'I went back to session 2.', 'I reread our last session.', 'I searched our sessions.', 'Ik heb het nagekeken in sessie 1.'])
@@ -260,13 +260,30 @@ assert.ok(T.isSectioned(cf) && !T.isSectioned('Added after session 1: something.
 let up = T.applySectionUpdates(cf, '## Open threads and agreements\nEmail cut-off holding.\n## background\nGrew up above the family shop.');
 assert.deepEqual(Array.from(up.changed), ['Open threads and agreements', 'Background']);
 assert.equal(up.text, '## People\nPartner, daughter (9).\n\n## Background\nGrew up above the family shop.\n\n## Risk and safety\nNone noted.\n\n## Open threads and agreements\nEmail cut-off holding.');
-assert.ok(!T.applySectionUpdates(cf, '## Risk and safety\nNothing.').text.includes('Risk and safety'), 'an emptied section goes');
-assert.ok(T.NOTES_PROMPT.includes('### CASE FILE UPDATES') && T.NOTES_PROMPT.includes('What helps and what does not'));
-assert.ok(T.CONSOLIDATE_PROMPT.includes('Open threads and agreements'));
+// a model saying "nothing" or "no change" under a heading never wipes the section
+for (const body of ['Nothing.', 'None', 'No change.', '(none)', 'Unchanged', '']) {
+  const r = T.applySectionUpdates(cf, `## Risk and safety\n${body}`);
+  assert.ok(r.text.includes('## Risk and safety\nNone noted.'), `"${body}" keeps the section`);
+  assert.deepEqual(Array.from(r.changed), []);
+}
+assert.deepEqual(Array.from(T.applySectionUpdates(cf, '## People\nPartner, daughter (9).').changed), [], 'the same text is no change');
+// an inexact heading finds its section only when it fits one; never the wrong one
+assert.equal(T.sectionName('What helps'), 'What helps and what does not');
+assert.equal(T.sectionName("What helps and what doesn't"), 'What helps and what does not');
+assert.equal(T.sectionName('What they want:'), 'What they want');
+assert.equal(T.sectionName('What matters'), null);
+assert.equal(T.sectionName('Risk'), 'Risk and safety');
+assert.equal(T.sectionName('Patterns'), 'Patterns and themes');
+const np = T.notesPrompt({ w: 120 });
+assert.ok(np.includes('### SESSION NOTE') && np.includes('### CASE FILE UPDATES') && np.includes('### KEY FACTS') && np.includes('What helps and what does not') && np.includes('at most 120 words'));
+const cp = T.notesPrompt({ w: 500, partial: true });
+assert.ok(!cp.includes('### SESSION NOTE') && cp.includes('### KEY FACTS') && cp.includes('at most 500 words') && cp.includes('Output exactly three sections') && cp.includes('### HOW THEY WANT YOU TO TALK'));
+assert.ok(T.consolidatePrompt(500).includes('Open threads and agreements') && T.consolidatePrompt(500).includes('at most 500 words'));
+assert.ok(T.prepPrompt(300).includes('at most 300 words'));
 
 // Clasp never presents itself as a therapist; older case files keep their wishes section
 assert.ok(T.CLASP_PROMPT.includes('You are not a therapist') && !/You are the [a-z ]*therapist/i.test(T.CLASP_PROMPT));
-for (const p of [T.CONSOLIDATE_PROMPT, T.NOTES_PROMPT]) assert.ok(!/psychotherapist|therapist/i.test(p));
+for (const p of [T.consolidatePrompt(120), T.notesPrompt(), T.notesPrompt({ partial: true }), T.prepPrompt(120)]) assert.ok(!/psychotherapist|therapist/i.test(p));
 assert.equal(T.parseSections('## What the client wants\nSleep better.').sections['What they want'], 'Sleep better.');
 assert.ok(T.transcript(talk, 'You').startsWith('You: Short one.\n\nClasp: Go on.'));
 
@@ -284,8 +301,11 @@ const nw = T.newEntries([oldEntry, newEntry], s1);
 assert.ok(nw.includes('since the last session') && nw.includes('Could not sleep') && !nw.includes('Before anything'), 'only entries after the last session');
 assert.ok(T.newEntries([oldEntry], null).includes('since they started'), 'before the first session: all of them');
 assert.equal(T.newEntries([oldEntry], s1), '');
-const lots = Array.from({ length: 40 }, (_, i) => ({ id: 'm' + i, at: '2026-11-1' + (i % 9) + 'T10:00:00Z', text: 'word '.repeat(150) + i }));
-assert.ok(T.toks(T.newEntries(lots, s1)) < 3200 && T.newEntries(lots, s1).includes('oldest are left out'), 'bounded');
+const lots = Array.from({ length: 200 }, (_, i) => ({ id: 'm' + i, at: '2026-11-1' + (i % 9) + 'T10:00:00Z', text: 'word '.repeat(150) + i }));
+assert.ok(T.toks(T.newEntries(lots, s1)) < 15200 && T.newEntries(lots, s1).includes('oldest are left out'), 'bounded (roomy model)');
+modelValue = 'ollama:qwen3:8b';
+assert.ok(T.toks(T.newEntries(lots, s1)) < 3200 && T.newEntries(lots, s1).includes('oldest are left out'), 'bounded (local model)');
+modelValue = 'anthropic';
 assert.ok(T.prepMaterial('cf', [s1], [], [oldEntry, newEntry]).includes('Could not sleep'));
 sys = T.buildMessages({ n: 2, started: '2026-11-06T10:00:00Z', ended: null, messages: [], entriesIn: ['b2'] }, null)[0].content;
 assert.ok(sys.includes('# Journal\nThe person has written 2 journal entries on their own, the latest on Thu, 5 Nov 2026'));
@@ -303,7 +323,7 @@ const nj = T.notesJournal(s2);
 assert.ok(nj.includes('# Journal entries since the last session') && nj.includes('Could not sleep'), 'new entries');
 assert.ok(nj.includes('# Journal entries brought into this session') && nj.includes('Before anything'), 'older entry brought in');
 assert.equal(T.notesJournal({ ...s2, entriesIn: [] }).includes('Before anything'), false);
-assert.ok(T.NOTES_PROMPT.includes('goes into the case file just like something said in a session'));
+assert.ok(T.notesPrompt().includes('goes into the case file just like something said in a session'));
 
 // the journal tree beside the Write screen: newest first, by year and month
 const jt = T.journalTree([oldEntry, newEntry, { id: 'c3', at: '2025-12-30T09:00:00Z', text: 'Last year.' }, { id: 'd4', at: '2026-10-03T09:00:00Z', text: 'October.' }]);
@@ -336,6 +356,74 @@ assert.equal(filter('Zoë = friend', 'and Zoë came'), 'and friend came');
   modelValue = 'ollama:qwen3:8b';           // a local model: nothing leaves, cuts stay put
   assert.equal(T.safeCut('ab Alexander', 6), 6);
   modelValue = 'anthropic';
+}
+
+// key facts: Clasp adds and sets aside, never rewrites; all of them are in every prompt
+{
+  const live = { n: 3, started: '2026-11-10T10:00:00Z', ended: null, messages: [{ role: 'user', content: 'My father died last spring.', ts: '2026-11-10T10:01:00Z' }] };
+  const notes = Array.from({ length: 12 }, (_, i) => ({ n: i + 1, started: `2026-10-${String(i + 10).padStart(2, '0')}T10:00:00Z`, ended: `2026-10-${String(i + 10).padStart(2, '0')}T11:00:00Z`, note: `note ${i + 1}`, messages: [{ role: 'user', content: 'x' }] }));
+  const st = { settings: { api, redact: '' }, caseFile: '', sessions: [...notes.map(x => ({ ...x, n: x.n })), { ...live, n: 13 }], entries: [] };
+  T.setState(st);
+  const done = st.sessions.filter(x => x.ended);
+  let r = await T.runMemoryTool('remember', { fact: 'Father died in spring 2026; they were not on speaking terms.' }, { s: st.sessions.at(-1), done, rules: [] });
+  assert.equal(r.error, false); assert.ok(r.factId && /^noted: Father died/.test(r.note));
+  r = await T.runMemoryTool('remember', { fact: 'father died in spring 2026, they were not on speaking terms' }, { s: st.sessions.at(-1), done, rules: [] });
+  assert.equal(r.error, true, 'the same fact twice is not kept twice');
+  T.addFact('Has a daughter, Sam (9).', 'you');
+  assert.equal(T.facts().length, 2);
+  let sys = T.buildMessages(st.sessions.at(-1), null)[0].content;
+  assert.ok(sys.includes('# Key facts about this person') && sys.includes('1. Father died') && sys.includes('2. Has a daughter'));
+  assert.ok(sys.indexOf('# Key facts') < sys.indexOf('# Your notes'), 'key facts come before the notes');
+  assert.ok(sys.includes('# Your notes from every past session') && sys.includes('note 1\n'), 'a roomy model gets every note that fits');
+  modelValue = 'ollama:qwen3:8b';
+  sys = T.buildMessages(st.sessions.at(-1), null)[0].content;
+  const notesPart = sys.slice(sys.indexOf('# Your notes'), sys.indexOf('# Every past session'));
+  assert.ok(notesPart.startsWith('# Your notes from the 3 most recent sessions') && !notesPart.includes('note 9\n') && notesPart.includes('note 12'), 'a local model gets the last three');
+  assert.equal(T.secWords(), 120);
+  modelValue = 'anthropic';
+  assert.equal(T.secWords(), 500);
+  r = await T.runMemoryTool('forget', { fact: 1 }, { s: st.sessions.at(-1), done, rules: [] });
+  assert.equal(r.error, false);
+  assert.deepEqual(Array.from(T.facts(), f => f.text), ['Has a daughter, Sam (9).']);
+  assert.equal(st.facts.length, 2, 'a fact set aside is kept');
+  assert.equal((await T.runMemoryTool('forget', { fact: 7 }, { s: null, done, rules: [] })).error, true);
+  // the preparation only reads; the session can also remember and forget
+  assert.deepEqual(Array.from(T.READ_TOOLS, t => t.name), ['search_sessions', 'read_session', 'read_notes']);
+  assert.deepEqual(Array.from(T.MEMORY_TOOLS, t => t.name), ['search_sessions', 'read_session', 'read_notes', 'remember', 'forget', 'remember_preference', 'drop_preference']);
+  assert.ok(T.MEMORY_TOOLS.length <= 8 && T.MEMORY_TOOLS.every(t => /^[a-z_]{1,64}$/.test(t.name)), 'within what server.py accepts');
+  assert.ok(T.prepMaterial('', done, [], []).startsWith('# Key facts\n1. Has a daughter'));
+}
+// the notes split into their three parts; a "### People" heading inside the updates stays in them
+{
+  const p = T.parseNotes('### SESSION NOTE\nThey talked about work.\n\n### CASE FILE UPDATES\n### People\nBoss: Kim.\n\n### KEY FACTS\n- Started a new job at the library in November 2026.\n2. Moved to Utrecht.\nNone');
+  assert.equal(p.note, 'They talked about work.');
+  assert.equal(p.updates, '### People\nBoss: Kim.');
+  assert.deepEqual(Array.from(p.facts), ['Started a new job at the library in November 2026.', 'Moved to Utrecht.']);
+  const q = T.parseNotes('### CASE FILE UPDATES\nNothing new.\n\n### KEY FACTS\nNone.');
+  assert.equal(q.note, null); assert.equal(q.updates, 'Nothing new.'); assert.deepEqual(Array.from(q.facts), []);
+  assert.equal(T.parseNotes('just text').note, null);
+}
+
+// how the person wants Clasp to talk: its own list, right after the instructions, overriding the default style
+{
+  const live = { n: 1, started: '2026-12-01T10:00:00Z', ended: null, messages: [{ role: 'user', content: 'Less questions please, just tell me what you think.', ts: '2026-12-01T10:01:00Z' }] };
+  const st = { settings: { api, redact: '', crisisInfo: '113' }, caseFile: '', sessions: [live], entries: [], facts: [] };
+  T.setState(st);
+  let r = await T.runMemoryTool('remember_preference', { preference: 'Fewer questions; say plainly what you think.' }, { s: live, done: [], rules: [] });
+  assert.equal(r.error, false); assert.match(r.note, /^noted how you want it to talk: Fewer questions/);
+  T.addFact('Their brother is Pim.', 'you');
+  assert.deepEqual(Array.from(T.styles(), f => f.text), ['Fewer questions; say plainly what you think.']);
+  assert.deepEqual(Array.from(T.facts(), f => f.text), ['Their brother is Pim.'], 'the two lists stay apart');
+  const sys = T.buildMessages(live, null)[0].content;
+  const at = sys.indexOf('# How this person wants you to talk with them');
+  assert.ok(at > sys.indexOf('Crisis contacts') && at < sys.indexOf('# Key facts'), 'right after the instructions');
+  assert.ok(sys.includes('override the defaults under "How you talk" above, never the safety instructions') && sys.includes('1. Fewer questions'));
+  r = await T.runMemoryTool('drop_preference', { preference: 1 }, { s: live, done: [], rules: [] });
+  assert.equal(r.error, false); assert.equal(T.styles().length, 0);
+  assert.ok(!T.buildMessages(live, null)[0].content.includes('# How this person wants'));
+  const p = T.parseNotes('### SESSION NOTE\nn\n### CASE FILE UPDATES\nNothing new.\n### KEY FACTS\nNone.\n### HOW THEY WANT YOU TO TALK\n- Reply in Dutch.\n- Keep it short.');
+  assert.deepEqual(Array.from(p.styles), ['Reply in Dutch.', 'Keep it short.']); assert.deepEqual(Array.from(p.facts), []);
+  assert.equal(p.updates, 'Nothing new.');
 }
 
 console.log('page tests passed');
