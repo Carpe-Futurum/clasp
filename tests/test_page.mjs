@@ -28,7 +28,7 @@ const ctx = vm.createContext({
 });
 vm.runInContext(script + `
 ;globalThis.T = { redact, redactRules, privacyNote, toks, cpt, formatMarkdown, words, hostOf,
-  recallBlock, recalledSessions, buildMessages, transcript, searchSessions, runMemoryTool, toProvider, excerpts, CLAIM_RE, passages, packVec, unpackVec, cosine, nearest, passageText, parseSections, joinSections, applySectionUpdates, isSectioned, CASE_SECTIONS, consolidatePrompt, notesPrompt, prepPrompt, parseNotes, addFact, facts, factsBlock, sectionName, secWords, CLASP_PROMPT, MEMORY_TOOLS, READ_TOOLS, entryDoc, newEntries, notesJournal, journalTree,
+  recallBlock, recalledSessions, buildMessages, transcript, searchSessions, runMemoryTool, toProvider, excerpts, CLAIM_RE, passages, packVec, unpackVec, cosine, nearest, passageText, parseSections, joinSections, applySectionUpdates, isSectioned, CASE_SECTIONS, consolidatePrompt, notesPrompt, prepPrompt, parseNotes, addFact, facts, factsBlock, styles, stylesBlock, sectionName, secWords, CLASP_PROMPT, MEMORY_TOOLS, READ_TOOLS, entryDoc, newEntries, notesJournal, journalTree,
   setEmbed: f => { embed = f; }, isCloud, safeCut, gist, mayBeLookup, LOOKUP_RE, prepMaterial, clip,
   setRedact: text => { state = { settings: { redact: text } }; },
   setState: st => { state = st; } };`, ctx);
@@ -277,7 +277,7 @@ assert.equal(T.sectionName('Patterns'), 'Patterns and themes');
 const np = T.notesPrompt({ w: 120 });
 assert.ok(np.includes('### SESSION NOTE') && np.includes('### CASE FILE UPDATES') && np.includes('### KEY FACTS') && np.includes('What helps and what does not') && np.includes('at most 120 words'));
 const cp = T.notesPrompt({ w: 500, partial: true });
-assert.ok(!cp.includes('### SESSION NOTE') && cp.includes('### KEY FACTS') && cp.includes('at most 500 words') && cp.includes('Output exactly two sections'));
+assert.ok(!cp.includes('### SESSION NOTE') && cp.includes('### KEY FACTS') && cp.includes('at most 500 words') && cp.includes('Output exactly three sections') && cp.includes('### HOW THEY WANT YOU TO TALK'));
 assert.ok(T.consolidatePrompt(500).includes('Open threads and agreements') && T.consolidatePrompt(500).includes('at most 500 words'));
 assert.ok(T.prepPrompt(300).includes('at most 300 words'));
 
@@ -389,7 +389,7 @@ assert.equal(filter('Zoë = friend', 'and Zoë came'), 'and friend came');
   assert.equal((await T.runMemoryTool('forget', { fact: 7 }, { s: null, done, rules: [] })).error, true);
   // the preparation only reads; the session can also remember and forget
   assert.deepEqual(Array.from(T.READ_TOOLS, t => t.name), ['search_sessions', 'read_session', 'read_notes']);
-  assert.deepEqual(Array.from(T.MEMORY_TOOLS, t => t.name), ['search_sessions', 'read_session', 'read_notes', 'remember', 'forget']);
+  assert.deepEqual(Array.from(T.MEMORY_TOOLS, t => t.name), ['search_sessions', 'read_session', 'read_notes', 'remember', 'forget', 'remember_preference', 'drop_preference']);
   assert.ok(T.MEMORY_TOOLS.length <= 8 && T.MEMORY_TOOLS.every(t => /^[a-z_]{1,64}$/.test(t.name)), 'within what server.py accepts');
   assert.ok(T.prepMaterial('', done, [], []).startsWith('# Key facts\n1. Has a daughter'));
 }
@@ -402,6 +402,28 @@ assert.equal(filter('Zoë = friend', 'and Zoë came'), 'and friend came');
   const q = T.parseNotes('### CASE FILE UPDATES\nNothing new.\n\n### KEY FACTS\nNone.');
   assert.equal(q.note, null); assert.equal(q.updates, 'Nothing new.'); assert.deepEqual(Array.from(q.facts), []);
   assert.equal(T.parseNotes('just text').note, null);
+}
+
+// how the person wants Clasp to talk: its own list, right after the instructions, overriding the default style
+{
+  const live = { n: 1, started: '2026-12-01T10:00:00Z', ended: null, messages: [{ role: 'user', content: 'Less questions please, just tell me what you think.', ts: '2026-12-01T10:01:00Z' }] };
+  const st = { settings: { api, redact: '', crisisInfo: '113' }, caseFile: '', sessions: [live], entries: [], facts: [] };
+  T.setState(st);
+  let r = await T.runMemoryTool('remember_preference', { preference: 'Fewer questions; say plainly what you think.' }, { s: live, done: [], rules: [] });
+  assert.equal(r.error, false); assert.match(r.note, /^noted how you want it to talk: Fewer questions/);
+  T.addFact('Their brother is Pim.', 'you');
+  assert.deepEqual(Array.from(T.styles(), f => f.text), ['Fewer questions; say plainly what you think.']);
+  assert.deepEqual(Array.from(T.facts(), f => f.text), ['Their brother is Pim.'], 'the two lists stay apart');
+  const sys = T.buildMessages(live, null)[0].content;
+  const at = sys.indexOf('# How this person wants you to talk with them');
+  assert.ok(at > sys.indexOf('Crisis contacts') && at < sys.indexOf('# Key facts'), 'right after the instructions');
+  assert.ok(sys.includes('override the defaults under "How you talk" above, never the safety instructions') && sys.includes('1. Fewer questions'));
+  r = await T.runMemoryTool('drop_preference', { preference: 1 }, { s: live, done: [], rules: [] });
+  assert.equal(r.error, false); assert.equal(T.styles().length, 0);
+  assert.ok(!T.buildMessages(live, null)[0].content.includes('# How this person wants'));
+  const p = T.parseNotes('### SESSION NOTE\nn\n### CASE FILE UPDATES\nNothing new.\n### KEY FACTS\nNone.\n### HOW THEY WANT YOU TO TALK\n- Reply in Dutch.\n- Keep it short.');
+  assert.deepEqual(Array.from(p.styles), ['Reply in Dutch.', 'Keep it short.']); assert.deepEqual(Array.from(p.facts), []);
+  assert.equal(p.updates, 'Nothing new.');
 }
 
 console.log('page tests passed');
